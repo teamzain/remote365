@@ -196,7 +196,10 @@ sync_schema() {
     return
   fi
   printf '%s\n' "$sql"
-  if printf '%s' "$sql" | grep -Eiq '\b(DROP|RENAME|ALTER COLUMN|TRUNCATE|DELETE)\b'; then
+  # A new foreign key carries "ON DELETE CASCADE" / "ON UPDATE ..."; those
+  # are referential actions, not data loss, so they are masked before the check.
+  if printf '%s' "$sql" | sed -E 's/ON (DELETE|UPDATE) (CASCADE|RESTRICT|NO ACTION|SET NULL|SET DEFAULT)//gI' \
+       | grep -Eiq '\b(DROP|RENAME|ALTER COLUMN|TRUNCATE|DELETE)\b'; then
     die "schema change is not purely additive — apply it by hand, then redeploy"
   fi
   # Apply exactly the SQL inspected above, in ONE transaction: if any statement
