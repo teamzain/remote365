@@ -143,8 +143,8 @@ const PlanFormPage: React.FC<{
         </button>
         <p className="text-sm text-black/70">
           {mode === 'edit'
-            ? 'Update this plan’s pricing, trial, and the limits organizations get.'
-            : 'Define a new subscription plan — pricing, trial, and the limits organizations get.'}
+            ? 'Update this plan’s pricing, trial, and the limits customers get.'
+            : 'Define a new subscription plan — pricing, trial, and the limits customers get.'}
         </p>
       </div>
 
@@ -275,7 +275,7 @@ const PlanFormPage: React.FC<{
           <Field label="Max Devices" error={errors.maxDevices} hint="Leave empty for unlimited">
             <TextInput value={form.maxDevices} onChange={set('maxDevices')} placeholder="e.g. 50" invalid={!!errors.maxDevices} />
           </Field>
-          <Field label="Max Members" error={errors.maxMembers} hint="Leave empty for unlimited">
+          <Field label="Max Users" error={errors.maxMembers} hint="Leave empty for unlimited">
             <TextInput value={form.maxMembers} onChange={set('maxMembers')} placeholder="e.g. 5" invalid={!!errors.maxMembers} />
           </Field>
         </TwoUp>

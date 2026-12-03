@@ -3,6 +3,8 @@ import { ArrowLeft, Download, Users, UserCheck, Monitor, MonitorPlay, MoreVertic
 import api from '../../../lib/api';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
+import SubscriptionBox from '../SubscriptionBox';
+import RecordingPolicyBox from '../RecordingPolicyBox';
 
 /**
  * Super Admin -> Organizations -> Organization detail.
@@ -88,7 +90,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
     setLoading(true);
     api.get(`/api/organizations/${org.id}`)
       .then((res: { data: Detail }) => { setDetail(res.data); setError(null); })
-      .catch(() => setError('Could not load organization details.'))
+      .catch(() => setError('Could not load customer details.'))
       .finally(() => setLoading(false));
   };
   useEffect(load, [org.id]);
@@ -122,7 +124,8 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
   const activeSessions = devices.reduce((n, d) => n + (d.sessions || 0), 0);
   const plan = detail?.planName || titleCase(detail?.plan || org.plan || 'Trial');
   // Owner = the member that carries the subscription (mirrors the orgs list).
-  const ownerId = members.find((m) => m.subscription)?.id;
+  // Same rule as the server's counts: the owner's subscription wins.
+  const ownerId = (members.find((m) => m.subscription && m.role?.toUpperCase() === 'OWNER') || members.find((m) => m.subscription))?.id;
   const orgStatus = titleCase(detail?.status || org.status); // Active | Suspended | Deleted
 
   const stats = [
@@ -145,14 +148,14 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
   const askUserSuspend = (m: Member) => setConfirm({
     variant: 'suspend',
     title: 'Suspend user?',
-    message: `This signs out and blocks ${m.name || m.email} until reactivated.${m.id === ownerId ? ' This suspends only this user — to suspend the whole organization, use “Suspend organization” at the top.' : ''}`,
+    message: `This signs out and blocks ${m.name || m.email} until reactivated.${m.id === ownerId ? ' This suspends only this user — to suspend the whole customer, use “Suspend customer” at the top.' : ''}`,
     confirmLabel: 'Suspend',
     onConfirm: () => run(() => api.patch(`/api/admin/users/${m.id}`, { status: 'SUSPENDED' })),
   });
 
   // ---- organization-level actions (whole tenant) ----
-  const askOrgSuspend = () => setConfirm({ variant: 'suspend', title: 'Suspend organization?', message: 'This locks out every member of this organization, everywhere, until you reactivate it.', confirmLabel: 'Suspend organization', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'SUSPENDED' })) });
-  const askOrgActivate = () => setConfirm({ variant: 'activate', title: 'Activate organization?', message: 'This restores access for the organization and all of its members.', confirmLabel: 'Activate organization', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'ACTIVE' })) });
+  const askOrgSuspend = () => setConfirm({ variant: 'suspend', title: 'Suspend customer?', message: 'This locks out every user of this customer, everywhere, until you reactivate it.', confirmLabel: 'Suspend customer', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'SUSPENDED' })) });
+  const askOrgActivate = () => setConfirm({ variant: 'activate', title: 'Activate customer?', message: 'This restores access for the customer and all of its users.', confirmLabel: 'Activate customer', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'ACTIVE' })) });
   const askUserDelete = (m: Member) => setConfirm({ variant: 'delete', title: 'Delete user?', message: `This permanently removes ${m.name || m.email} from the platform.`, confirmLabel: 'Delete', onConfirm: () => run(() => api.delete(`/api/admin/users/${m.id}`)) });
 
   // ---- device actions ----
@@ -182,16 +185,16 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
         <div className="flex shrink-0 items-center gap-2">
           {orgStatus === 'Active' && (
             <button onClick={askOrgSuspend} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-[4px] border border-[#FECDCA] bg-white px-4 text-sm font-medium text-[#D92D20] hover:bg-[#FEF3F2] disabled:opacity-40">
-              <Ban size={16} /> Suspend organization
+              <Ban size={16} /> Suspend customer
             </button>
           )}
           {orgStatus === 'Suspended' && (
             <button onClick={askOrgActivate} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-[4px] border border-[#ABEFC6] bg-white px-4 text-sm font-medium text-[#039855] hover:bg-[#ECFDF3] disabled:opacity-40">
-              <CheckCircle2 size={16} /> Activate organization
+              <CheckCircle2 size={16} /> Activate customer
             </button>
           )}
           <button onClick={exportCsv} className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-gradient-to-r from-[#FF8A00] to-[#FFB347] px-4 text-sm font-medium text-white hover:opacity-95">
-            <Download size={16} /> Export members
+            <Download size={16} /> Export users
           </button>
         </div>
       </div>
@@ -231,6 +234,18 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
 
       {error && <div className="rounded-lg bg-[#FEF3F2] px-4 py-2 text-sm text-[#D92D20]">{error}</div>}
 
+      {/* Subscription (held by the owner) */}
+      {!loading && (
+        <SubscriptionBox
+          ownerId={ownerId}
+          ownerName={(() => { const o = members.find((m) => m.id === ownerId); return o ? (o.name || o.email) : undefined; })()}
+          onChanged={load}
+        />
+      )}
+
+      {/* Recording policy for this customer (or the platform default) */}
+      {!loading && <RecordingPolicyBox orgId={org.id} />}
+
       {/* All Users */}
       <div className="flex flex-col gap-4">
         <h3 className="text-base font-semibold text-[#111315]">All Users {!loading && `(${members.length})`}</h3>
@@ -248,7 +263,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
             </thead>
             <tbody>
               {loading && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">Loading users…</td></tr>}
-              {!loading && members.length === 0 && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No users in this organization.</td></tr>}
+              {!loading && members.length === 0 && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No users for this customer.</td></tr>}
               {!loading && members.map((m) => {
                 const badge = memberStatus(m.status);
                 const isOpen = menu?.kind === 'user' && menu.id === m.id;
@@ -277,9 +292,9 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
                       <button onClick={() => setMenu(isOpen ? null : { kind: 'user', id: m.id })} className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-[rgba(26,29,33,0.6)] hover:bg-[#F3F4F6] ${isOpen ? 'bg-[#F3F4F6]' : ''}`}><MoreVertical size={18} /></button>
                       {isOpen && (
                         <div className="absolute right-6 top-[60px] z-20 w-48 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 text-left shadow-xl">
-                          <MenuItem icon={Eye} label="View Details" onClick={() => { setMenu(null); setDetailUser(m); }} />
+                          <MenuItem icon={Eye} label="View details" onClick={() => { setMenu(null); setDetailUser(m); }} />
                           <MenuItem icon={Mail} label="Send email" onClick={() => userSendEmail(m)} />
-                          <MenuItem icon={CheckCircle2} label={orgStatus !== 'Active' ? 'Activate user (organization suspended)' : 'Activate user'} onClick={() => userActivate(m)} disabled={busy || badge.label === 'Active'} />
+                          <MenuItem icon={CheckCircle2} label={orgStatus !== 'Active' ? 'Activate user (customer suspended)' : 'Activate user'} onClick={() => userActivate(m)} disabled={busy || badge.label === 'Active'} />
                           <MenuItem icon={LogOut} label="Force logout user" onClick={() => userForceLogout(m)} disabled={busy} />
                           <MenuItem icon={Ban} label="Suspend user" onClick={() => askUserSuspend(m)} disabled={busy || badge.label !== 'Active'} />
                           <MenuItem icon={Trash2} label="Delete user" danger onClick={() => askUserDelete(m)} disabled={busy} />
@@ -312,7 +327,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
             </thead>
             <tbody>
               {loading && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">Loading devices…</td></tr>}
-              {!loading && devices.length === 0 && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No devices in this organization.</td></tr>}
+              {!loading && devices.length === 0 && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No devices for this customer.</td></tr>}
               {!loading && devices.map((d) => {
                 const isOpen = menu?.kind === 'device' && menu.id === d.id;
                 return (

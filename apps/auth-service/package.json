@@ -6,13 +6,14 @@
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "ts-node -T src/utils/oauthState.test.ts && ts-node -T src/routes/oauth.test.ts"
+    "test": "ts-node -T src/utils/oauthState.test.ts && ts-node -T src/routes/oauth.test.ts && ts-node -T src/utils/disposableEmail.test.ts && ts-node -T src/utils/feedback.test.ts"
   },
   "dependencies": {
     "@apple/app-store-server-library": "^3.1.0",
     "@fastify/cors": "^8.5.0",
     "@remotelink/shared": "1.0.0",
     "bcryptjs": "^2.4.3",
+    "disposable-email-domains": "1.0.62",
     "dotenv": "^16.3.1",
     "fastify": "^4.28.0",
     "google-auth-library": "^9.14.1",

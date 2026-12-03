@@ -976,7 +976,11 @@ export default async function deviceRoutes(fastify: FastifyInstance) {
           name: deviceName,
           deviceType: validDeviceType as any,
           accessPasswordHash: password ? await bcrypt.hash(String(password), 10) : undefined,
-          passwordRequired: typeof (request.body as any)?.passwordRequired === 'boolean' ? Boolean((request.body as any).passwordRequired) : undefined
+          // A new ID always starts with a password required, whatever the app
+          // asks for (owner decision 2026-12-03: 190 of 295 IDs were open to
+          // anyone signed in who knew the number). Existing IDs keep their
+          // setting; an owner can still turn it off deliberately later.
+          passwordRequired: true
         }
       });
 
@@ -1978,7 +1982,10 @@ export default async function deviceRoutes(fastify: FastifyInstance) {
     // Fresh identity ⇒ fresh credentials: a password cached alongside a stale
     // key is discarded with it (the app adopts the returned auto_password).
     // Only a true first-time registration (no cached key) may bring its own.
-    const requiresPassword = typeof passwordRequired === 'boolean' ? passwordRequired : true;
+    // New IDs always require a password (see the device create in /register);
+    // the client's passwordRequired only applies to IDs that already exist.
+    void passwordRequired;
+    const requiresPassword = true;
     const clientPassword = !clientSentStaleKey && password ? String(password) : '';
     const autoPassword = clientPassword || (requiresPassword ? generateAccessPassword() : '');
     const passwordHash = autoPassword ? await bcrypt.hash(autoPassword, 10) : null;

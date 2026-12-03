@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Menu, ChevronLeft, ChevronRight, ChevronDown, Settings, LogOut,
+  Menu, ChevronLeft, ChevronRight, ChevronDown, Settings, LogOut, MessageSquareText,
 } from 'lucide-react';
 import logoAsset from '../../assets/logo.png';
-import { HomeIcon, OrganizationIcon, UserIcon, DeviceIcon, RemoteIcon, SubscriptionIcon, BillingIcon } from './icons';
+import { HomeIcon, OrganizationIcon, UserIcon, DeviceIcon, RemoteIcon, SubscriptionIcon, BillingIcon, SupportTicketIcon } from './icons';
 import { StatusFooter } from '../shell/StatusFooter';
 import HomePage from './pages/HomePage';
 import OrganizationsPage from './pages/OrganizationsPage';
@@ -13,32 +13,38 @@ import RemoteSessionPage from './pages/RemoteSessionPage';
 import SubscriptionPlansPage from './pages/SubscriptionPlansPage';
 import BillingRevenuePage from './pages/BillingRevenuePage';
 import SettingsPage from './pages/SettingsPage';
+import SupportTicketsPage from './pages/SupportTicketsPage';
+import FeedbackPage from './pages/FeedbackPage';
 import SuperAdminSearch from './SuperAdminSearch';
 
 const logo = logoAsset.src;
 
-export type NavKey = 'home' | 'organizations' | 'users' | 'devices' | 'sessions' | 'subscriptions' | 'billing' | 'settings';
+export type NavKey = 'home' | 'organizations' | 'users' | 'devices' | 'sessions' | 'subscriptions' | 'billing' | 'tickets' | 'feedback' | 'settings';
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
 const NAV: { key: NavKey; label: string; icon: IconType }[] = [
   { key: 'home', label: 'Home', icon: HomeIcon },
-  { key: 'organizations', label: 'Organizations', icon: OrganizationIcon },
+  { key: 'organizations', label: 'Customers & Licenses', icon: OrganizationIcon },
   { key: 'users', label: 'User Management', icon: UserIcon },
   { key: 'devices', label: 'Device Management', icon: DeviceIcon },
-  { key: 'sessions', label: 'Remote Session', icon: RemoteIcon },
+  { key: 'sessions', label: 'Remote Sessions', icon: RemoteIcon },
   { key: 'subscriptions', label: 'Subscription Plans', icon: SubscriptionIcon },
   { key: 'billing', label: 'Billing & Revenue', icon: BillingIcon },
+  { key: 'tickets', label: 'Support Tickets', icon: SupportTicketIcon },
+  { key: 'feedback', label: 'Feedback', icon: MessageSquareText },
 ];
 
 const TITLES: Record<NavKey, string> = {
   home: 'Home',
-  organizations: 'Organizations',
+  organizations: 'Customers & Licenses',
   users: 'User Management',
   devices: 'Device Management',
-  sessions: 'Remote Session',
+  sessions: 'Remote Sessions',
   subscriptions: 'Subscription Plans',
   billing: 'Billing & Revenue',
+  tickets: 'Support Tickets',
+  feedback: 'Feedback',
   settings: 'Settings',
 };
 
@@ -126,6 +132,10 @@ const SuperAdminConsole: React.FC<Props> = ({ user, onLogout }) => {
         return <SubscriptionPlansPage key={seedKey('subscriptions')} initialQuery={seedQuery('subscriptions')} />;
       case 'billing':
         return <BillingRevenuePage />;
+      case 'tickets':
+        return <SupportTicketsPage />;
+      case 'feedback':
+        return <FeedbackPage />;
       case 'settings':
         return <SettingsPage />;
       default:

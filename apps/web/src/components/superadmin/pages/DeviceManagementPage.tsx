@@ -7,6 +7,8 @@ import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
 import RemoveModal from '../RemoveModal';
 import DeviceDetailPage from './DeviceDetailPage';
+import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 
 /**
  * Super Admin → Device Management.
@@ -27,6 +29,9 @@ type Device = {
   sessions: number;
   lastSeenAgo: string;
   lastSeenAt: string;
+  lastSeenMs: number;
+  registeredOn: string;
+  registeredMs: number;
   lastLogin: string;
 };
 
@@ -41,9 +46,9 @@ type ApiDevice = {
   status?: string;
   sessions?: number;
   lastSeenAt?: string;
+  createdAt?: string;
 };
 
-const PAGE_SIZE = 8;
 
 const statusStyles: Record<string, string> = {
   Online: 'bg-[#ECFDF3] text-[#34C759]',
@@ -80,9 +85,11 @@ const fmtDateTime = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  const date = `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
-  return `${date}, ${time}`;
+  // Same "Dec 03, 2026" form as every other admin table; 3/12/2026 read as
+  // 12 March in the US.
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${date}|${time}`;
 };
 
 const loginBucket = (iso?: string): string => {
@@ -109,6 +116,9 @@ const mapDevice = (d: ApiDevice): Device => ({
   sessions: d.sessions ?? 0,
   lastSeenAgo: relTime(d.lastSeenAt),
   lastSeenAt: fmtDateTime(d.lastSeenAt),
+  lastSeenMs: d.lastSeenAt ? new Date(d.lastSeenAt).getTime() : NaN,
+  registeredOn: fmtDateTime(d.createdAt),
+  registeredMs: d.createdAt ? new Date(d.createdAt).getTime() : NaN,
   lastLogin: loginBucket(d.lastSeenAt),
 });
 
@@ -121,6 +131,8 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
   const [query, setQuery] = useState(initialQuery);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('devices');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
 
   const [fType, setFType] = useState<string | null>(null);
   const [fStatus, setFStatus] = useState<string | null>(null);
@@ -182,12 +194,16 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
     });
   }, [devices, query, fType, fStatus, fLogin]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (d: Device) => d.name, type: (d: Device) => d.type, org: (d: Device) => d.org, user: (d: Device) => d.userName, status: (d: Device) => d.status, sessions: (d: Device) => d.sessions, lastSeen: (d: Device) => d.lastSeenMs, registered: (d: Device) => d.registeredMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // A new filter or search also drops the selection: rows the admin can no
   // longer see must not ride along into a bulk block or remove.
   useEffect(() => { setPage(1); setSelected({}); }, [query, fType, fStatus, fLogin]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((d) => selected[d.id]);
   const toggleAll = () =>
@@ -205,8 +221,8 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
   };
 
   const exportCsv = (rows: Device[]) => {
-    const header = ['Device', 'Device ID', 'Type', 'Organization', 'User', 'Email', 'Status', 'Sessions', 'Last seen'];
-    const body = rows.map((d) => [d.name, d.deviceId, d.type, d.org, d.userName, d.userEmail, d.status, String(d.sessions), d.lastSeenAt]);
+    const header = ['Device', 'Device ID', 'Type', 'Customer', 'User', 'Email', 'Status', 'Sessions', 'Last seen', 'Registered on'];
+    const body = rows.map((d) => [d.name, d.deviceId, d.type, d.org, d.userName, d.userEmail, d.status, String(d.sessions), d.lastSeenAt.replace('|', ' '), d.registeredOn.replace('|', ' ')]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
@@ -285,7 +301,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-black">Device Management</h1>
-          <p className="mt-1 text-sm text-black/70">All registered agents across every organization — status, owners and live sessions.</p>
+          <p className="mt-1 text-sm text-black/70">All registered agents across every customer — status, owners and live sessions.</p>
         </div>
         <button
           onClick={() => exportCsv(filtered)}
@@ -317,7 +333,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
             {menu === 'filters' && (
               <div className="absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 shadow-xl">
                 <button onClick={clearAllFilters} className={`flex w-full items-center justify-between border-b border-[rgba(26,29,33,0.08)] px-4 py-2.5 text-sm font-medium ${activeFilterCount === 0 ? 'text-[#FF8A00]' : 'text-[#111315]'} hover:bg-[#F9FAFB]`}>All Devices</button>
-                <FilterSection title="Device type" open={openSec.type} onToggle={() => setOpenSec((s) => ({ ...s, type: !s.type }))} options={DEVICE_TYPES} value={fType} onSelect={(v) => setFType((c) => (c === v ? null : v))} />
+                <FilterSection title="Device Type" open={openSec.type} onToggle={() => setOpenSec((s) => ({ ...s, type: !s.type }))} options={DEVICE_TYPES} value={fType} onSelect={(v) => setFType((c) => (c === v ? null : v))} />
                 <FilterSection title="Status" open={openSec.status} onToggle={() => setOpenSec((s) => ({ ...s, status: !s.status }))} options={STATUSES} value={fStatus} onSelect={(v) => setFStatus((c) => (c === v ? null : v))} />
                 <FilterSection title="Last seen" open={openSec.login} onToggle={() => setOpenSec((s) => ({ ...s, login: !s.login }))} options={LOGINS} value={fLogin} onSelect={(v) => setFLogin((c) => (c === v ? null : v))} />
               </div>
@@ -348,15 +364,16 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
 
       {/* Table */}
       <div className="overflow-x-auto rounded-xl border border-[rgba(26,29,33,0.3)]">
-        <table className="w-full min-w-[880px] table-fixed border-collapse text-left">
+        <table className="w-full min-w-[1000px] table-fixed border-collapse text-left">
           <colgroup>
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '14%' }} />
             <col style={{ width: '17%' }} />
             <col style={{ width: '9%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '16%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '8%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '13%' }} />
             <col style={{ width: '6%' }} />
           </colgroup>
           <thead>
@@ -364,27 +381,28 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-3">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Devices</span>
+                  <SortHeader label="Devices" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Device Type</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">User name</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Sessions</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Last seen</th>
+              <SortTh label="Device Type" sortKey="type" sort={sort} onSort={toggleSort} />
+              <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="User" sortKey="user" sort={sort} onSort={toggleSort} align="center" />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Sessions" sortKey="sessions" sort={sort} onSort={toggleSort} />
+              <SortTh label="Last seen" sortKey="lastSeen" sort={sort} onSort={toggleSort} align="center" />
+              <SortTh label="Registered on" sortKey="registered" sort={sort} onSort={toggleSort} align="center" />
               <th className="px-6" />
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={8} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading devices…</span></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={9} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading devices…</span></td></tr>
             )}
             {!loading && error && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={8} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={9} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
             )}
             {!loading && !error && filtered.length === 0 && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={8} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{devices.length === 0 ? 'No devices yet.' : 'No devices match your filters.'}</td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={9} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{devices.length === 0 ? 'No devices yet.' : 'No devices match your filters.'}</td></tr>
             )}
             {!loading && !error && pageRows.map((d) => (
               <tr key={d.id} onClick={() => setDetailDevice(d)} className="h-[72px] cursor-pointer border-t border-[rgba(26,29,33,0.3)] hover:bg-[#FAFAFA]">
@@ -412,7 +430,11 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
                 <td className="px-6 align-middle text-sm text-[#111315]">{d.sessions || 0}</td>
                 <td className="px-6 text-center align-middle">
                   <p className="text-sm text-[#111315]">{d.lastSeenAgo}</p>
-                  <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.lastSeenAt}</p>
+                  <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.lastSeenAt.replace('|', ', ')}</p>
+                </td>
+                <td className="px-6 text-center align-middle">
+                  <p className="text-sm text-[#111315]">{d.registeredOn.split('|')[0]}</p>
+                  {d.registeredOn !== '—' && <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.registeredOn.split('|')[1]}</p>}
                 </td>
                 <td className="px-6 align-middle">
                   <button onClick={(e) => openRowMenu(e, d.id)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-[rgba(26,29,33,0.6)] hover:bg-[#F3F4F6] ${rowMenu?.id === d.id ? 'bg-[#F3F4F6]' : ''}`}><MoreVertical size={18} /></button>
@@ -430,7 +452,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

@@ -22,6 +22,8 @@ import adminOverviewRoutes from './routes/admin-overview';
 import adminBillingRoutes from './routes/admin-billing';
 import adminEmailTemplateRoutes from './routes/admin-email-templates';
 import adminPlanRoutes from './routes/admin-plans';
+import adminSupportRoutes from './routes/admin-support';
+import { copyFeedbackTickets } from './utils/feedback';
 import memberRoutes from './routes/members';
 import groupRoutes from './routes/groups';
 import billingRoutes from './routes/billing';
@@ -206,6 +208,7 @@ server.register(adminOverviewRoutes, { prefix: '/api/admin/overview' });
 server.register(adminBillingRoutes, { prefix: '/api/admin/billing' });
 server.register(adminEmailTemplateRoutes, { prefix: '/api/admin/email-templates' });
 server.register(adminPlanRoutes, { prefix: '/api/admin/plans' });
+server.register(adminSupportRoutes, { prefix: '/api/admin/support' });
 server.register(memberRoutes, { prefix: '/api/members' });
 server.register(groupRoutes, { prefix: '/api/groups' });
 server.register(billingRoutes, { prefix: '/api/billing' });
@@ -244,6 +247,8 @@ const start = async () => {
     const port = parseInt(process.env.PORT || '3001', 10);
     await server.listen({ port, host: '0.0.0.0' });
     server.log.info(`Auth service listening on port ${port}`);
+    // Feedback the mobile app saved as support tickets moves to its own list.
+    void copyFeedbackTickets();
   } catch (err) {
     server.log.error(err);
     process.exit(1);

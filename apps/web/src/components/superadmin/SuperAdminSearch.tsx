@@ -16,13 +16,13 @@ type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
 const TABS: { key: TabKey; label: string; icon: IconType }[] = [
   { key: 'all', label: 'All', icon: LayoutGrid },
-  { key: 'organizations', label: 'Organizations', icon: Building2 },
+  { key: 'organizations', label: 'Customers', icon: Building2 },
   { key: 'users', label: 'Users', icon: Users },
   { key: 'devices', label: 'Devices', icon: Monitor },
   { key: 'sessions', label: 'Sessions', icon: Network },
 ];
 const KIND_ICON: Record<SearchNav, IconType> = { organizations: Building2, users: Users, devices: Monitor, sessions: Network };
-const KIND_LABEL: Record<SearchNav, string> = { organizations: 'Organization', users: 'User', devices: 'Device', sessions: 'Session' };
+const KIND_LABEL: Record<SearchNav, string> = { organizations: 'Customer', users: 'User', devices: 'Device', sessions: 'Session' };
 const NAVS: SearchNav[] = ['organizations', 'users', 'devices', 'sessions'];
 
 const SuperAdminSearch: React.FC<{ onPick: (key: SearchNav, query: string) => void }> = ({ onPick }) => {
@@ -54,7 +54,7 @@ const SuperAdminSearch: React.FC<{ onPick: (key: SearchNav, query: string) => vo
       setData({
         organizations: arr(orgs).map((o: any) => ({
           id: o.id, nav: 'organizations',
-          primary: o.name || o.slug || 'Organization',
+          primary: o.name || o.slug || 'Customer',
           secondary: o.owner?.email || o.owner?.name || o.slug || '',
           query: o.name || o.slug || '',
           search: lc(o.name, o.slug, o.owner?.name, o.owner?.email, o.plan),
@@ -111,7 +111,7 @@ const SuperAdminSearch: React.FC<{ onPick: (key: SearchNav, query: string) => vo
         onFocus={() => { setOpen(true); ensureLoaded(); }}
         onKeyDown={(e) => { if (e.key === 'Enter') onEnter(); if (e.key === 'Escape') setOpen(false); }}
         type="text"
-        placeholder="Search organizations, users, devices..."
+        placeholder="Search customers, users, devices..."
         className="h-10 w-full rounded border border-[rgba(26,29,33,0.3)] bg-white pl-11 pr-4 text-[14px] font-medium leading-5 text-[#111315] outline-none transition-all placeholder:text-[rgba(17,19,21,0.3)] focus:border-[#FF8A00]"
       />
 
@@ -142,7 +142,7 @@ const SuperAdminSearch: React.FC<{ onPick: (key: SearchNav, query: string) => vo
             {!loading && q === '' && (
               <div className="px-4 py-8">
                 <h4 className="text-[15px] font-semibold text-[#111315]">Search across your platform</h4>
-                <p className="mt-1 text-sm text-[#535862]">Find organizations, users, devices and sessions. Start typing to see matches.</p>
+                <p className="mt-1 text-sm text-[#535862]">Find customers, users, devices and sessions. Start typing to see matches.</p>
               </div>
             )}
 

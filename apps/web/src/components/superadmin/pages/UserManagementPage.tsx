@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
+import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
 import api from '../../../lib/api';
@@ -38,6 +40,7 @@ type User = {
   role: string;
   status: 'Active' | 'Suspended';
   created: string;
+  createdAtMs: number;
   lastActiveMs: number;
   // Blocked by a suspended organization: their own flag may be ACTIVE, so
   // "Activate user" cannot help — the organization must be activated instead.
@@ -46,7 +49,6 @@ type User = {
 
 type BulkAction = 'email' | 'delete' | 'suspend' | 'activate' | 'logout';
 
-const PAGE_SIZE = 8;
 
 const ROLE_OPTIONS = ['Admin', 'Owner', 'Viewer'] as const;
 // 'Locked' and 'Never login' removed — the backend exposes no lock flag and no
@@ -76,6 +78,7 @@ const mapUser = (u: ApiUser): User => ({
   role: titleCase(u.role || 'Viewer'),
   status: (u.status || 'ACTIVE').toUpperCase() === 'SUSPENDED' ? 'Suspended' : 'Active',
   created: formatDate(u.createdAt),
+  createdAtMs: u.createdAt ? new Date(u.createdAt).getTime() : NaN,
   lastActiveMs: u.lastActive ? new Date(u.lastActive).getTime() : NaN,
   orgSuspended: !!u.orgSuspended,
 });
@@ -86,6 +89,8 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('users');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
 
   // filters
@@ -153,12 +158,16 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
     });
   }, [users, query, fRole, fStatus, fLogin]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (u: User) => u.name, org: (u: User) => u.org, role: (u: User) => u.role, status: (u: User) => u.status, lastLogin: (u: User) => u.lastActiveMs, created: (u: User) => u.createdAtMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // A new filter or search also drops the selection: rows the admin can no
   // longer see must not ride along into a bulk suspend or delete.
   useEffect(() => { setPage(1); setSelected({}); }, [query, fRole, fStatus, fLogin]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((u) => selected[u.id]);
   const toggleAll = () =>
@@ -182,7 +191,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
   };
 
   const exportCsv = (list: User[]) => {
-    const header = ['Name', 'Email', 'Organization', 'Role', 'Status', 'Created'];
+    const header = ['Name', 'Email', 'Customer', 'Role', 'Status', 'Created'];
     const body = list.map((u) => [u.name, u.email, u.org, u.role, u.status, u.created]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -275,7 +284,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
     const ids = requested.filter((id) => !users.find((x) => x.id === id)?.orgSuspended);
     if (requested.length && !ids.length) {
       closeMenus();
-      setActionError('These users are blocked by a suspended organization — activate the organization instead.');
+      setActionError('These users are blocked by a suspended customer — activate the customer instead.');
       return;
     }
     if (!ids.length) return;
@@ -313,7 +322,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-black">User Management</h1>
-          <p className="mt-1 text-sm text-black/70">Search and manage every user across all organizations on the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Search and manage every user across all customers on the platform.</p>
         </div>
         <button
           onClick={() => exportCsv(filtered)}
@@ -408,37 +417,39 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
       <div className="overflow-x-auto rounded-xl border border-[rgba(26,29,33,0.3)]">
         <table className="w-full min-w-[840px] table-fixed border-collapse text-left">
           <colgroup>
-            <col style={{ width: '31%' }} />
-            <col style={{ width: '21%' }} />
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '11%' }} />
             <col style={{ width: '13%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '7%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '6%' }} />
           </colgroup>
           <thead>
             <tr className="h-11 bg-[#F3F4F6]">
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-3">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Name</span>
+                  <SortHeader label="Name" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Role</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Created</th>
+              <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="Role" sortKey="role" sort={sort} onSort={toggleSort} />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Last login" sortKey="lastLogin" sort={sort} onSort={toggleSort} />
+              <SortTh label="Created" sortKey="created" sort={sort} onSort={toggleSort} />
               <th className="px-6" />
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading users…</span></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading users…</span></td></tr>
             )}
             {!loading && error && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
             )}
             {!loading && !error && filtered.length === 0 && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{users.length === 0 ? 'No users yet.' : 'No users match your filters.'}</td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{users.length === 0 ? 'No users yet.' : 'No users match your filters.'}</td></tr>
             )}
             {!loading && !error && pageRows.map((u) => (
               <tr key={u.id} onClick={() => setDetailUser(u)} className="h-[72px] cursor-pointer border-t border-[rgba(26,29,33,0.3)] hover:bg-[#FAFAFA]">
@@ -457,6 +468,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
                 <td className="px-6 align-middle">
                   <span className={`inline-flex items-center rounded-[16px] px-2 py-1 text-[10px] font-normal ${statusStyles[u.status]}`}>{u.orgSuspended ? 'Suspended (org)' : u.status}</span>
                 </td>
+                <td className="px-6 align-middle text-sm text-[#111315]">{Number.isFinite(u.lastActiveMs) ? new Date(u.lastActiveMs).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : 'Never'}</td>
                 <td className="px-6 align-middle text-sm text-[#111315]">{u.created}</td>
                 <td className="px-6 align-middle" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -479,7 +491,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 
@@ -495,7 +507,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
             <div className="fixed z-50 w-52 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 shadow-xl" style={{ top: topPos, left: Math.max(8, rowMenu.x - 208) }}>
               <BulkItem icon={Eye} label="View details" onClick={() => { if (u) viewDetails(u); }} disabled={!!busy} />
               <BulkItem icon={Mail} label="Send email" onClick={() => sendEmail([id])} disabled={!!busy} />
-              <BulkItem icon={CheckCircle2} label={u?.orgSuspended ? 'Activate user (organization suspended)' : 'Activate user'} onClick={() => askActivate([id])} disabled={!!busy || u?.status === 'Active' || !!u?.orgSuspended} loading={busy === 'activate'} />
+              <BulkItem icon={CheckCircle2} label={u?.orgSuspended ? 'Activate user (customer suspended)' : 'Activate user'} onClick={() => askActivate([id])} disabled={!!busy || u?.status === 'Active' || !!u?.orgSuspended} loading={busy === 'activate'} />
               <BulkItem icon={LogOut} label="Force logout user" onClick={() => forceLogout([id])} disabled={!!busy} loading={busy === 'logout'} />
               <BulkItem icon={Ban} label="Suspend user" onClick={() => askSuspend([id])} disabled={!!busy || u?.status === 'Suspended'} loading={busy === 'suspend'} />
               <BulkItem icon={Trash2} label="Delete user" danger onClick={() => askDelete([id])} disabled={!!busy} loading={busy === 'delete'} />

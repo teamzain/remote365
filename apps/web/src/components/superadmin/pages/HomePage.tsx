@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, Users, Monitor, Network, Ticket, CheckCircle2, CreditCard, Clock } from 'lucide-react';
+import { Globe, Users, Monitor, Network, Ticket, CreditCard, Clock, Lock } from 'lucide-react';
 import api from '../../../lib/api';
 
 /**
@@ -10,14 +10,18 @@ import api from '../../../lib/api';
  */
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
-type NavTarget = 'organizations' | 'users' | 'devices' | 'sessions';
+type NavTarget = 'organizations' | 'users' | 'devices' | 'sessions' | 'tickets';
 
 type Overview = {
   stats: {
     totalOrganizations: number; activeOrganizations: number; paidOrganizations: number; trialOrganizations: number;
     totalUsers: number; totalDevices: number; activeSessions: number; openTickets: number;
+    // Older servers do not send these; the cards fall back to the trial total.
+    trialsRunning?: number; trialsEnded?: number;
   };
   deltas: { totalOrganizations: number; totalUsers: number; totalDevices: number };
+  // This month so far vs the same days of last month (older servers: absent).
+  monthToDate?: { newUsers: { current: number; previous: number }; logins: { current: number; previous: number } };
   orgGrowth: { month: string; total: number; new: number }[];
   userGrowth: { month: string; value: number }[];
   loginTrend: { month: string; value: number }[];
@@ -278,11 +282,11 @@ const TopOrganizations: React.FC<{ data: { name: string; members: number; pct: n
         <span>#</span>
         <span>Name</span>
         <span>Popularity</span>
-        <span className="text-center">Members</span>
+        <span className="text-center">Users</span>
       </div>
       <div className="my-3 h-px bg-[rgba(26,29,33,0.15)]" />
       <div className="flex flex-col gap-[18px]">
-        {data.length === 0 && <span className="text-sm text-black/40">No organizations yet</span>}
+        {data.length === 0 && <span className="text-sm text-black/40">No customers yet</span>}
         {data.map((o, i) => (
           <div key={o.name + i} className="grid grid-cols-[28px_1fr_110px_56px] items-center gap-2 text-[12px] font-medium text-black">
             <span>{String(i + 1).padStart(2, '0')}</span>
@@ -325,7 +329,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       <div className="flex flex-col gap-7">
         <div>
           <h1 className="text-lg font-semibold text-black">Platform Overview</h1>
-          <p className="mt-1 text-sm text-black/70">Key metrics across every organization on the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Key metrics across every customer on the platform.</p>
         </div>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
@@ -353,14 +357,15 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
   // `nav: null` = a read-only figure with no page behind it yet (support
   // tickets); it used to open a "coming soon" placeholder.
   const cards: { label: string; value: number; delta?: number; icon: IconType; nav: NavTarget | null }[] = [
-    { label: 'Total organizations', value: stats.totalOrganizations, delta: deltas.totalOrganizations, icon: Globe, nav: 'organizations' },
-    { label: 'Active organizations', value: stats.activeOrganizations, icon: CheckCircle2, nav: 'organizations' },
-    { label: 'Paid organizations', value: stats.paidOrganizations, icon: CreditCard, nav: 'organizations' },
-    { label: 'Trial organizations', value: stats.trialOrganizations, icon: Clock, nav: 'organizations' },
+    { label: 'Total customers', value: stats.totalOrganizations, delta: deltas.totalOrganizations, icon: Globe, nav: 'organizations' },
+    { label: 'Paid customers', value: stats.paidOrganizations, icon: CreditCard, nav: 'organizations' },
+    { label: 'Trials running', value: stats.trialsRunning ?? stats.trialOrganizations, icon: Clock, nav: 'organizations' },
+    // Trial ended = locked out until they pay or are given a plan.
+    { label: 'Trials ended (locked)', value: stats.trialsEnded ?? 0, icon: Lock, nav: 'organizations' },
     { label: 'Total users', value: stats.totalUsers, delta: deltas.totalUsers, icon: Users, nav: 'users' },
     { label: 'Total devices', value: stats.totalDevices, delta: deltas.totalDevices, icon: Monitor, nav: 'devices' },
     { label: 'Active remote sessions', value: stats.activeSessions, icon: Network, nav: 'sessions' },
-    { label: 'Open support tickets', value: stats.openTickets, icon: Ticket, nav: null },
+    { label: 'Open support tickets', value: stats.openTickets, icon: Ticket, nav: 'tickets' },
   ];
 
   return (
@@ -368,7 +373,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       {/* Title */}
       <div>
         <h1 className="text-lg font-semibold text-black">Platform Overview</h1>
-        <p className="mt-1 text-sm text-black/70">Key metrics across every organization on the platform.</p>
+        <p className="mt-1 text-sm text-black/70">Key metrics across every customer on the platform.</p>
       </div>
 
       {/* Stat cards */}
@@ -381,7 +386,6 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
               type="button"
               onClick={() => { if (s.nav) onNavigate?.(s.nav); }}
               disabled={!s.nav}
-              title={s.nav ? undefined : 'Support tickets page coming soon'}
               className={`group flex items-start justify-between rounded-xl border border-[rgba(26,29,33,0.2)] bg-white p-6 text-left transition-all focus:outline-none ${s.nav ? 'hover:-translate-y-0.5 hover:border-[#FF8A00] hover:shadow-md focus-visible:border-[#FF8A00]' : 'cursor-default'}`}
             >
               <div className="min-w-0">
@@ -406,7 +410,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
         <Card className="lg:col-span-2">
           <div className="flex items-start justify-between">
             <div>
-              <h3 className="text-lg font-medium text-black">Organizations growth</h3>
+              <h3 className="text-lg font-medium text-black">Customer growth</h3>
               <p className="mt-1 text-sm text-black/60">Cumulative total vs newly added, last 12 months</p>
             </div>
             <div className="flex items-center gap-4 text-xs text-[rgba(17,19,21,0.6)]">
@@ -424,9 +428,9 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
 
         <Card>
           <h3 className="text-lg font-medium text-black">Plans distribution</h3>
-          <p className="mt-1 text-sm text-black/60">Organizations by subscription plan</p>
+          <p className="mt-1 text-sm text-black/60">Customers by subscription plan</p>
           <div className="mt-6">
-            <AnimatedPieChart data={data.planDistribution} centerLabel="Orgs" />
+            <AnimatedPieChart data={data.planDistribution} centerLabel="Customers" />
           </div>
           <div className="mt-6 flex flex-col gap-2">
             {data.planDistribution.length === 0 && <span className="text-sm text-black/40">No subscriptions yet</span>}
@@ -450,8 +454,9 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       {(() => {
         const series = data.userGrowth;
         const total = series.reduce((s, d) => s + d.value, 0);
-        const cur = series[series.length - 1]?.value ?? 0;
-        const prev = series[series.length - 2]?.value ?? 0;
+        const mtd = data.monthToDate?.newUsers;
+        const cur = mtd ? mtd.current : series[series.length - 1]?.value ?? 0;
+        const prev = mtd ? mtd.previous : series[series.length - 2]?.value ?? 0;
         const pct = prev > 0 ? ((cur - prev) / prev) * 100 : cur > 0 ? 100 : 0;
         const up = pct >= 0;
         return (
@@ -462,7 +467,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
                 {total.toLocaleString()} <span className="text-sm font-normal text-black/50">in the last 12 months</span>
               </p>
               <p className={`text-sm font-medium ${up ? 'text-[#149D52]' : 'text-[#D92D20]'}`}>
-                {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs last month
+                {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs the same days last month
               </p>
             </div>
             <div className="mt-5">
@@ -477,8 +482,9 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
         {(() => {
           const series = data.loginTrend;
           const total = series.reduce((s, d) => s + d.value, 0);
-          const cur = series[series.length - 1]?.value ?? 0;
-          const prev = series[series.length - 2]?.value ?? 0;
+          const mtd = data.monthToDate?.logins;
+          const cur = mtd ? mtd.current : series[series.length - 1]?.value ?? 0;
+          const prev = mtd ? mtd.previous : series[series.length - 2]?.value ?? 0;
           const pct = prev > 0 ? ((cur - prev) / prev) * 100 : cur > 0 ? 100 : 0;
           const up = pct >= 0;
           return (
@@ -486,7 +492,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
               <div className="flex flex-col gap-1">
                 <h3 className="text-lg font-medium text-black">Login activity</h3>
                 <p className={`text-sm font-medium ${up ? 'text-[#149D52]' : 'text-[#D92D20]'}`}>
-                  {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs last month
+                  {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs the same days last month
                 </p>
                 <p className="text-sm font-medium text-[#111315]">{total.toLocaleString()} successful sign-ins · last 12 months</p>
               </div>
@@ -499,7 +505,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
 
         <Card>
           <div className="mb-5 flex items-center justify-between">
-            <h3 className="text-lg font-medium text-[#111315]">Top organizations</h3>
+            <h3 className="text-lg font-medium text-[#111315]">Top customers</h3>
             <button
               type="button"
               onClick={() => onNavigate?.('organizations')}

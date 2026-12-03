@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { FilterIcon } from '../icons';
 import api from '../../../lib/api';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 
 /**
  * Super Admin → Billing & Revenue.
@@ -15,7 +16,7 @@ import api from '../../../lib/api';
  * filtered records as CSV.
  */
 
-type BillingStatus = 'Paid' | 'Trial' | 'Past Due' | 'Cancelled';
+type BillingStatus = 'Paid' | 'Granted' | 'Trial' | 'Trial ended' | 'Past Due' | 'Cancelled';
 
 type BillingRecord = {
   id: string;
@@ -37,11 +38,17 @@ type BillingStats = {
   paidSubscriptions: number;
   activeTrials: number;
   pastDue: number;
+  // Newer servers only: plans given free by an admin, kept apart from revenue.
+  grantedPlans?: number;
+  grantedValue?: number;
+  trialsEnded?: number;
 };
 
 const STATUS_BADGE: Record<BillingStatus, string> = {
   Paid: 'bg-[#ECFDF3] text-[#34C759]',
+  Granted: 'bg-[#F9F5FF] text-[#7F56D9]',
   Trial: 'bg-[#F0F9FF] text-[#026AA2]',
+  'Trial ended': 'bg-[#FEF3F2] text-[#D92D20]',
   'Past Due': 'bg-[#FEF3F2] text-[#B42318]',
   Cancelled: 'bg-[#F5F5F5] text-[#414651]',
 };
@@ -49,9 +56,8 @@ const STATUS_BADGE: Record<BillingStatus, string> = {
 const RANGES = ['All time', 'Renews in 7 days', 'Renews in 30 days', 'Overdue'] as const;
 type Range = (typeof RANGES)[number];
 
-const STATUS_FILTERS = ['All', 'Paid', 'Trial', 'Past Due', 'Cancelled'] as const;
+const STATUS_FILTERS = ['All', 'Paid', 'Granted', 'Trial', 'Trial ended', 'Past Due', 'Cancelled'] as const;
 
-const PAGE_SIZE = 7;
 const MENU_H = 80; // 2 items × 40px
 
 const money = (n: number) => `$${n.toLocaleString()}`;
@@ -80,6 +86,8 @@ const BillingRevenuePage: React.FC = () => {
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; bottom: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('billing');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
 
   const load = async () => {
     setLoading(true);
@@ -119,13 +127,23 @@ const BillingRevenuePage: React.FC = () => {
 
   const cards = [
     {
-      label: 'Monthly Revenue',
+      label: 'Monthly Revenue (Stripe)',
       value: stats ? money(stats.monthlyRevenue) : '—',
       delta: stats && stats.newRevenueThisMonth > 0 ? `(+${money(stats.newRevenueThisMonth)} this month)` : undefined,
       icon: Receipt,
     },
-    { label: 'Paid Subscriptions', value: stats ? String(stats.paidSubscriptions) : '—', icon: Banknote },
-    { label: 'Active Trials', value: stats ? String(stats.activeTrials) : '—', icon: Clock },
+    {
+      label: 'Paying Through Stripe',
+      value: stats ? String(stats.paidSubscriptions) : '—',
+      delta: stats && stats.grantedPlans ? `(+${stats.grantedPlans} granted free, ${money(stats.grantedValue ?? 0)}/mo list price)` : undefined,
+      icon: Banknote,
+    },
+    {
+      label: 'Trials Running',
+      value: stats ? String(stats.activeTrials) : '—',
+      delta: stats && stats.trialsEnded ? `(${stats.trialsEnded} ended, locked)` : undefined,
+      icon: Clock,
+    },
     { label: 'Past Due', value: stats ? String(stats.pastDue) : '—', icon: AlertCircle },
   ];
 
@@ -144,7 +162,7 @@ const BillingRevenuePage: React.FC = () => {
   };
 
   const exportReport = () => {
-    const header = 'Organization,Owner,Plan,Price,Renews On,Started On,Users,Status';
+    const header = 'Customer,Owner,Plan,Price,Renews or Trial Ends,Started On,Users,Status';
     const lines = filtered.map((r) =>
       [r.organization, r.owner, r.planName, r.priceLabel, r.renewsOn ?? '', r.startedOn, r.users, r.status]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
@@ -163,7 +181,7 @@ const BillingRevenuePage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-medium text-black">Billing & Revenue</h1>
-          <p className="mt-1 text-sm text-black">Subscriptions, recurring revenue, and renewal status across organizations.</p>
+          <p className="mt-1 text-sm text-black">Subscriptions, recurring revenue, and renewal status across customers.</p>
         </div>
         <button
           onClick={exportReport}
@@ -211,7 +229,7 @@ const BillingRevenuePage: React.FC = () => {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search organizations, owners..."
+            placeholder="Search customers, owners..."
             className="h-full w-full rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white pl-10 pr-4 text-sm text-[#111315] outline-none placeholder:text-[rgba(17,19,21,0.3)] focus:border-[#FF8A00]"
           />
         </div>
@@ -281,11 +299,11 @@ const BillingRevenuePage: React.FC = () => {
           <thead>
             <tr className="h-11 bg-[#F3F4F6]">
               <th className="rounded-tl-xl px-6 text-left align-middle">
-                <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Organization</span>
+                <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Customer</span>
               </th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Plan</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Price</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Renews On</th>
+              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Renews / Trial Ends</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Users</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
               <th className="rounded-tr-xl px-6" />
@@ -352,7 +370,7 @@ const BillingRevenuePage: React.FC = () => {
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

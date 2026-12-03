@@ -361,7 +361,7 @@ const SubscriptionPlansPage: React.FC<{ initialQuery?: string }> = ({ initialQue
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-black">Subscription Plans</h1>
-          <p className="mt-1 text-sm text-black/70">Plans, pricing and limits available to organizations across the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Plans, pricing and limits available to customers across the platform.</p>
         </div>
         <button
           onClick={() => { setNotice(null); setCreating(true); }}
@@ -498,7 +498,7 @@ const SubscriptionPlansPage: React.FC<{ initialQuery?: string }> = ({ initialQue
               </th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Price</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Devices</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Members</th>
+              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Users</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Subscribers</th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
               <th className="rounded-tr-xl px-6" />
@@ -571,7 +571,7 @@ const SubscriptionPlansPage: React.FC<{ initialQuery?: string }> = ({ initialQue
           <>
             <div className="fixed inset-0 z-40" onClick={() => setRowMenu(null)} />
             <div className="fixed z-50 w-52 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 shadow-xl" style={{ top: topPos, left: Math.max(8, rowMenu.x - 208) }}>
-              <RowItem icon={Eye} label="View Details" onClick={() => { if (p) setDetail(p); setRowMenu(null); }} />
+              <RowItem icon={Eye} label="View details" onClick={() => { if (p) setDetail(p); setRowMenu(null); }} />
               <RowItem icon={Pencil} label="Edit Plan" onClick={() => { if (p) setEditing(p); setRowMenu(null); }} />
               <RowItem icon={Power} label={p?.status === 'Active' ? 'Archive Plan' : 'Activate Plan'} onClick={() => askToggleStatus(rowMenu.id)} />
               {p?.customized && <RowItem icon={RefreshCw} label="Reset to Default" onClick={() => resetPlan(rowMenu.id)} />}

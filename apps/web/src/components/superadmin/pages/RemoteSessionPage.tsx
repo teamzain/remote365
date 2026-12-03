@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, ChevronDown, Download, MoreVertical, Check, RefreshCw, Loader2, Trash2 } from 'lucide-react';
 import api from '../../../lib/api';
+import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 import { runBulk } from '../bulk';
 
 /**
@@ -22,6 +24,8 @@ type Session = {
   duration: string;
   startedDate: string;
   startedTime: string;
+  startedMs: number;
+  durationSec: number;
 };
 
 type ApiSession = {
@@ -39,7 +43,6 @@ type ApiSession = {
   endedAt?: string | null;
 };
 
-const PAGE_SIZE = 8;
 
 const statusStyles: Record<string, string> = {
   Live: 'bg-[#ECFDF3] text-[#34C759]',
@@ -97,6 +100,8 @@ const mapSession = (s: ApiSession): Session => {
     duration: durationStr(s.startedAt, s.endedAt),
     startedDate: d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' }) : '—',
     startedTime: d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '',
+    startedMs: d ? d.getTime() : NaN,
+    durationSec: s.startedAt ? Math.max(0, ((s.endedAt ? new Date(s.endedAt).getTime() : Date.now()) - new Date(s.startedAt).getTime()) / 1000) : NaN,
   };
 };
 
@@ -109,6 +114,8 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
   const [query, setQuery] = useState(initialQuery);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('sessions');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
   const [menu, setMenu] = useState<'bulk' | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; top: number; bottom: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -144,12 +151,17 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     return sessions.filter((s) => s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.host.toLowerCase().includes(q) || s.hostEmail.toLowerCase().includes(q) || s.org.toLowerCase().includes(q) || s.type.toLowerCase().includes(q));
   }, [sessions, query]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (x: Session) => x.name, host: (x: Session) => x.host, org: (x: Session) => x.org, participants: (x: Session) => x.participants,
+    status: (x: Session) => x.status, duration: (x: Session) => x.durationSec, started: (x: Session) => x.startedMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // A new search also drops the selection: rows the admin can no longer see
   // must not ride along into a bulk delete.
   useEffect(() => { setPage(1); setSelected({}); }, [query]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((s) => selected[s.id]);
   const toggleAll = () => setSelected((prev) => { const next = { ...prev }; const target = !allSelected; pageRows.forEach((s) => { next[s.id] = target; }); return next; });
@@ -163,7 +175,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
   };
 
   const exportCsv = (rows: Session[]) => {
-    const header = ['Session', 'Name', 'Type', 'Host', 'Host email', 'Organization', 'Participants', 'Status', 'Duration', 'Started'];
+    const header = ['Session', 'Name', 'Type', 'Host', 'Host email', 'Customer', 'Participants', 'Status', 'Duration', 'Started'];
     const body = rows.map((s) => [s.code, s.name, s.type, s.host, s.hostEmail, s.org, String(s.participants), s.status, s.duration, `${s.startedDate} ${s.startedTime}`]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -192,7 +204,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       {/* Title + CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-black">Remote Session Management</h1>
+          <h1 className="text-lg font-semibold text-black">Remote Sessions</h1>
           <p className="mt-1 text-sm text-black/70">Monitor and manage remote sessions across the entire platform.</p>
         </div>
         <button onClick={() => exportCsv(filtered)} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] px-4 text-sm font-medium text-white" style={{ background: 'linear-gradient(110.89deg, #FF8A00 36.19%, #FFB347 93.55%)' }}>
@@ -247,15 +259,15 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-3">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Session</span>
+                  <SortHeader label="Session" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Host</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Participants</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Duration</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Started</th>
+              <SortTh label="Host" sortKey="host" sort={sort} onSort={toggleSort} />
+              <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="Participants" sortKey="participants" sort={sort} onSort={toggleSort} />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Duration" sortKey="duration" sort={sort} onSort={toggleSort} />
+              <SortTh label="Started" sortKey="started" sort={sort} onSort={toggleSort} />
               <th className="px-6" />
             </tr>
           </thead>
@@ -310,7 +322,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

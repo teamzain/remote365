@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { pickCustomerSubscriptionUser, trialState } from '../utils/customer-subscription';
 import { hasPermission, prisma, redisPublisher, verifyToken, closeStaleSessionsById, effectivePlanId, getMergedPlanCatalog } from '@remotelink/shared';
 
 /**
@@ -46,7 +47,7 @@ export default async function adminOverviewRoutes(fastify: FastifyInstance) {
           status: true,
           createdAt: true,
           // Owner = the member that carries the subscription (mirrors the orgs list).
-          users: { where: { subscription: { isNot: null } }, take: 1, select: { subscription: { select: { plan: true, customPlanKey: true } } } },
+          users: { where: { subscription: { isNot: null } }, select: { role: true, status: true, createdAt: true, subscription: { select: { plan: true, customPlanKey: true, currentPeriodEnd: true } } } },
         },
       }),
       prisma.user.findMany({
@@ -56,7 +57,7 @@ export default async function adminOverviewRoutes(fastify: FastifyInstance) {
       prisma.device.findMany({ select: { createdAt: true } }),
       (prisma as any).remoteSession.findMany({ select: { createdAt: true } }),
       (prisma as any).loginEvent.findMany({ where: { result: 'SUCCESS' }, select: { createdAt: true } }),
-      (prisma as any).supportTicket.count({ where: { status: 'Open' } }),
+      (prisma as any).supportTicket.count({ where: { status: 'Open', NOT: { category: { equals: 'feedback', mode: 'insensitive' } } } }),
       // Candidate live sessions — verified against Redis below. A bare
       // status:'ACTIVE' count also swept up expired grants and rows orphaned
       // by unclean disconnects, which made the KPI read "8" on an idle fleet.
@@ -92,12 +93,32 @@ export default async function adminOverviewRoutes(fastify: FastifyInstance) {
     // Same resolver as the org list/detail (custom plan key wins over the
     // enum), so a custom-plan org is neither mislabelled nor counted as a trial.
     const planCounts = new Map<string, number>();
+    let trialsEnded = 0;
     for (const o of orgs as any[]) {
-      const plan = String(effectivePlanId(o.users?.[0]?.subscription)).toUpperCase();
+      const sub = pickCustomerSubscriptionUser(o.users)?.subscription;
+      const plan = String(effectivePlanId(sub)).toUpperCase();
       planCounts.set(plan, (planCounts.get(plan) || 0) + 1);
+      if (trialState(sub).trialEnded) trialsEnded++;
     }
     const trialOrganizations = planCounts.get('TRIAL') || 0;
     const paidOrganizations = (orgs as any[]).length - trialOrganizations;
+    // A trial whose end date has passed locks the customer out: it is not a
+    // running trial, and the cards say so.
+    const trialsRunning = trialOrganizations - trialsEnded;
+
+    // "vs last month" compares the same number of days: this month so far
+    // against the first days of last month. Comparing three days of December
+    // with the whole of November always read as a collapse.
+    const startThis = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const startPrev = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+    const elapsed = now.getTime() - startThis;
+    const prevCut = Math.min(startPrev + elapsed, startThis);
+    const inRange = (rows: { createdAt: Date }[], from: number, to: number) =>
+      rows.filter((r) => { const t = new Date(r.createdAt).getTime(); return t >= from && t < to; }).length;
+    const monthToDate = {
+      newUsers: { current: inRange(users as any[], startThis, now.getTime() + 1), previous: inRange(users as any[], startPrev, prevCut) },
+      logins: { current: inRange(logins as any[], startThis, now.getTime() + 1), previous: inRange(logins as any[], startPrev, prevCut) },
+    };
     // Built-ins in tier order, then admin-created plans by name, all labelled
     // from the merged catalog so renamed built-ins and custom plans read right.
     const catalog = await getMergedPlanCatalog().catch(() => []);
@@ -170,11 +191,14 @@ export default async function adminOverviewRoutes(fastify: FastifyInstance) {
         activeOrganizations: (orgs as any[]).filter((o) => o.status === 'ACTIVE').length,
         paidOrganizations,
         trialOrganizations,
+        trialsRunning,
+        trialsEnded,
         totalUsers: (users as any[]).length,
         totalDevices: (devices as any[]).length,
         activeSessions,
         openTickets,
       },
+      monthToDate,
       deltas: {
         totalOrganizations: newSince(orgs as any[]),
         totalUsers: newSince(users as any[]),

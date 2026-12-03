@@ -570,6 +570,101 @@ server.post('/billing/admin/subscriptions/:userId/cancel', async (request, reply
   return { success: true, cancelled: true };
 });
 
+// 3e. Super admin › Organizations › Subscription box. Read one customer's
+// subscription, extend a trial, or end a subscription now. All three are
+// gated by the platform-only `plan:manage`, like /billing/set-plan.
+const stripeSubscriptionIdOf = (sub: any): string | null =>
+  sub?.stripeSubscriptionId && !String(sub.stripeSubscriptionId).startsWith('local_')
+    ? String(sub.stripeSubscriptionId)
+    : null;
+
+server.get('/billing/admin/subscriptions/:userId', async (request, reply) => {
+  const decoded = requirePermission(request, reply, 'plan:manage');
+  if (!decoded) return;
+  const { userId } = request.params as any;
+  const sub = await (prisma as any).subscription.findUnique({ where: { userId } });
+  if (!sub) return reply.code(404).send({ error: 'No subscription for this user' });
+  const planId = String(effectivePlanId(sub)).toUpperCase();
+  const plan = await findMergedPlan(planId);
+  return {
+    userId,
+    plan: planId,
+    planName: plan?.name ?? planId,
+    status: sub.status,
+    currentPeriodEnd: sub.currentPeriodEnd,
+    cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+    trialExpired: isTrialExpired(sub),
+    // Paid through Stripe: plan changes made here do not change what Stripe
+    // charges, so the admin page says so.
+    stripeBilled: !!stripeSubscriptionIdOf(sub),
+    paidSince: sub.paidSince ?? null,
+    serverTime: new Date().toISOString(),
+  };
+});
+
+// Extend a trial by N days, counted from the later of now and the current end
+// date, so an expired (locked) trial reopens for exactly N days.
+server.post('/billing/admin/subscriptions/:userId/extend-trial', async (request, reply) => {
+  const decoded = requirePermission(request, reply, 'plan:manage');
+  if (!decoded) return;
+  const { userId } = request.params as any;
+  const days = Math.floor(Number((request.body as any)?.days));
+  if (!Number.isFinite(days) || days < 1 || days > 365) {
+    return reply.code(400).send({ error: 'days must be a whole number from 1 to 365' });
+  }
+  const sub = await (prisma as any).subscription.findUnique({ where: { userId } });
+  if (!sub) return reply.code(404).send({ error: 'No subscription for this user' });
+  if (String(effectivePlanId(sub)).toUpperCase() !== 'TRIAL') {
+    return reply.code(409).send({ error: 'This customer is not on a trial. Move them to Trial first, or change their plan.' });
+  }
+  const from = Math.max(Date.now(), sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).getTime() : 0);
+  const currentPeriodEnd = new Date(from + days * 24 * 60 * 60 * 1000);
+  await (prisma as any).subscription.update({
+    where: { userId },
+    data: { currentPeriodEnd, status: 'ACTIVE', cancelAtPeriodEnd: false },
+  });
+  await publishBillingSync(userId);
+  server.log.info(`[Billing] super admin ${decoded.userId} extended the trial of ${userId} by ${days} days (to ${currentPeriodEnd.toISOString()})`);
+  return { success: true, currentPeriodEnd };
+});
+
+// End a subscription now: cancel it in Stripe if it is billed there, then put
+// the workspace on an already-ended trial, which shows the customer the
+// "free trial ended" lock until they pay or are given a plan again.
+server.post('/billing/admin/subscriptions/:userId/end', async (request, reply) => {
+  const decoded = requirePermission(request, reply, 'plan:manage');
+  if (!decoded) return;
+  const { userId } = request.params as any;
+  const sub = await (prisma as any).subscription.findUnique({ where: { userId } });
+  if (!sub) return reply.code(404).send({ error: 'No subscription for this user' });
+
+  const stripeId = stripeSubscriptionIdOf(sub);
+  if (stripeId) {
+    try {
+      await stripe.subscriptions.cancel(stripeId);
+    } catch (err: any) {
+      if (err?.code !== 'resource_missing') {
+        server.log.error(err);
+        return reply.code(502).send({ error: 'Stripe cancellation failed: ' + err.message });
+      }
+    }
+  }
+  await (prisma as any).subscription.update({
+    where: { userId },
+    data: {
+      plan: 'TRIAL',
+      customPlanKey: null,
+      status: 'ACTIVE',
+      currentPeriodEnd: new Date(),
+      cancelAtPeriodEnd: false,
+      paidSince: null,
+    },
+  });
+  await publishBillingSync(userId);
+  server.log.info(`[Billing] super admin ${decoded.userId} ended the subscription of ${userId}${stripeId ? ` (Stripe ${stripeId} cancelled)` : ''}`);
+  return { success: true, stripeCancelled: !!stripeId };
+});
+
 // 4. POST /billing/cancel — Cancel at end of period
 server.post('/billing/cancel', async (request, reply) => {
   const decoded = requirePermission(request, reply, 'billing:manage');
