@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
+import { useSort, SortHeader, SortTh } from '../sortTable';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
 import api from '../../../lib/api';
@@ -38,6 +39,7 @@ type User = {
   role: string;
   status: 'Active' | 'Suspended';
   created: string;
+  createdAtMs: number;
   lastActiveMs: number;
   // Blocked by a suspended organization: their own flag may be ACTIVE, so
   // "Activate user" cannot help — the organization must be activated instead.
@@ -76,6 +78,7 @@ const mapUser = (u: ApiUser): User => ({
   role: titleCase(u.role || 'Viewer'),
   status: (u.status || 'ACTIVE').toUpperCase() === 'SUSPENDED' ? 'Suspended' : 'Active',
   created: formatDate(u.createdAt),
+  createdAtMs: u.createdAt ? new Date(u.createdAt).getTime() : NaN,
   lastActiveMs: u.lastActive ? new Date(u.lastActive).getTime() : NaN,
   orgSuspended: !!u.orgSuspended,
 });
@@ -153,12 +156,16 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
     });
   }, [users, query, fRole, fStatus, fLogin]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (u: User) => u.name, org: (u: User) => u.org, role: (u: User) => u.role, status: (u: User) => u.status, created: (u: User) => u.createdAtMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // A new filter or search also drops the selection: rows the admin can no
   // longer see must not ride along into a bulk suspend or delete.
   useEffect(() => { setPage(1); setSelected({}); }, [query, fRole, fStatus, fLogin]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((u) => selected[u.id]);
   const toggleAll = () =>
@@ -420,13 +427,13 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-3">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Name</span>
+                  <SortHeader label="Name" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Role</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Created</th>
+              <SortTh label="Organization" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="Role" sortKey="role" sort={sort} onSort={toggleSort} />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Created" sortKey="created" sort={sort} onSort={toggleSort} />
               <th className="px-6" />
             </tr>
           </thead>
