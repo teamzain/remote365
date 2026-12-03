@@ -138,7 +138,9 @@ export default async function supportRoutes(fastify: FastifyInstance) {
     try {
       const tickets = await (prisma as any).supportTicket.findMany({
         where: { userId: decoded.userId },
-        orderBy: { createdAt: 'desc' }
+        orderBy: { createdAt: 'desc' },
+        // Replies from Remote365 support (Super Admin > Support Tickets).
+        include: { messages: { orderBy: { createdAt: 'asc' }, select: { id: true, authorName: true, fromAdmin: true, body: true, createdAt: true } } },
       });
       return reply.send(tickets);
     } catch (err) {

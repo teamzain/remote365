@@ -4,6 +4,7 @@ import api from '../../../lib/api';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
 import SubscriptionBox from '../SubscriptionBox';
+import RecordingPolicyBox from '../RecordingPolicyBox';
 
 /**
  * Super Admin -> Organizations -> Organization detail.
@@ -241,6 +242,9 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
           onChanged={load}
         />
       )}
+
+      {/* Recording policy for this customer (or the platform default) */}
+      {!loading && <RecordingPolicyBox orgId={org.id} />}
 
       {/* All Users */}
       <div className="flex flex-col gap-4">

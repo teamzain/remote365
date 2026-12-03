@@ -10,6 +10,8 @@ interface Ticket {
   subject: string;
   status: 'In Review' | 'Closed' | 'Open';
   date: string;
+  description: string;
+  messages: { id: string; authorName: string; fromAdmin: boolean; body: string; createdAt: string }[];
 }
 
 const gradient = { background: 'linear-gradient(118.29deg, #FF8A00 38.71%, #FFB347 88.95%)' };
@@ -31,6 +33,7 @@ export const WebMobileSupportCenter: React.FC = () => {
   const lang = user?.language;
   const [query, setQuery] = useState('');
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [caseOpen, setCaseOpen] = useState(false);
@@ -60,6 +63,8 @@ export const WebMobileSupportCenter: React.FC = () => {
             subject: ticket.subject,
             status: ticket.status,
             date: new Date(ticket.createdAt).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-US'),
+            description: ticket.description || '',
+            messages: Array.isArray(ticket.messages) ? ticket.messages : [],
           }))
         );
       })
@@ -75,7 +80,7 @@ export const WebMobileSupportCenter: React.FC = () => {
     setCaseStatus('submitting');
     try {
       const { data } = await api.post('/api/support/tickets', { subject: subject.trim(), description: description.trim(), category });
-      setTickets((prev) => [{ id: data.displayId, subject: data.subject, status: data.status, date: t('just_now', lang) }, ...prev]);
+      setTickets((prev) => [{ id: data.displayId, subject: data.subject, status: data.status, date: t('just_now', lang), description: data.description || description.trim(), messages: [] }, ...prev]);
       setCaseStatus('submitted');
       window.setTimeout(() => {
         setCaseOpen(false);
@@ -140,13 +145,27 @@ export const WebMobileSupportCenter: React.FC = () => {
             <p className="m-0 py-4 text-[13px] text-[#111315]/45">{tickets.length === 0 ? 'No cases yet. Open one with the + button.' : 'No cases match.'}</p>
           ) : (
             visible.map((ticket) => (
-              <div key={ticket.id} className="flex items-center gap-3 border-b border-[rgba(26,29,33,0.06)] py-3">
+              <div key={ticket.id} className="border-b border-[rgba(26,29,33,0.06)]">
+              <button type="button" aria-expanded={open === ticket.id} onClick={() => setOpen((o) => (o === ticket.id ? null : ticket.id))} className="flex w-full items-center gap-3 py-3 text-left">
                 <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#F3F4F6] text-[#111315]/55"><LifeBuoy size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium text-[#111315]">{ticket.subject}</span>
                   <span className="block text-[12px] text-[#111315]/45">{ticket.id} · {ticket.date}</span>
                 </div>
                 <span className={`flex-none rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusPill[ticket.status] || statusPill.Open}`}>{ticket.status}</span>
+              </button>
+              {open === ticket.id && (
+                <div className="mb-3 flex flex-col gap-2 rounded-xl bg-[#F9FAFB] p-3">
+                  <p className="m-0 whitespace-pre-wrap text-[13px] leading-5 text-[#111315]">{ticket.description}</p>
+                  {ticket.messages.map((m) => (
+                    <div key={m.id} className={`rounded-xl px-3 py-2 ${m.fromAdmin ? 'bg-[#FFF6ED]' : 'bg-white'}`}>
+                      <p className="m-0 text-[11px] text-[#111315]/50">{m.fromAdmin ? 'Remote365 support' : m.authorName} · {new Date(m.createdAt).toLocaleString()}</p>
+                      <p className="m-0 mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#111315]">{m.body}</p>
+                    </div>
+                  ))}
+                  {ticket.messages.length === 0 && <p className="m-0 text-[12px] text-[#111315]/45">No reply yet. We will email you when support replies.</p>}
+                </div>
+              )}
               </div>
             ))
           )}
