@@ -58,6 +58,7 @@ model User {
   passwordResetToken    String?
   passwordResetExpires  DateTime?
   supportTickets       SupportTicket[]
+  appFeedback          AppFeedback[]
   guideRequests        GuideRequest[]
   conversations        ConversationParticipant[]
   messages             Message[]       @relation("SentMessages")
@@ -481,6 +482,25 @@ model SupportTicket {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   messages    SupportTicketMessage[]
+}
+
+// In-app feedback (desktop Feedback window, mobile Settings > Feedback).
+// Kept apart from support tickets: a rating and a comment, not a case.
+// Super Admin > Feedback. userId goes null when the account is deleted.
+model AppFeedback {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail  String?
+  rating     Int      @default(0) // 0 = no rating, else 1-5
+  comment    String   @default("")
+  source     String   @default("desktop") // desktop, mobile
+  page       String?
+  appVersion String?
+  status     String   @default("New") // New, Seen
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // Replies on a support ticket (super admin <-> the customer who opened it).
