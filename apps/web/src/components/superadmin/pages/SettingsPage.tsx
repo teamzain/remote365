@@ -25,14 +25,14 @@ type IconType = React.ComponentType<{ size?: number; className?: string }>;
 const TABS: { key: TabKey; label: string; icon: IconType }[] = [
   { key: 'branding', label: 'Branding', icon: Palette },
   { key: 'email', label: 'Email Settings', icon: Mail },
-  { key: 'notifications', label: 'Notification', icon: Bell },
+  { key: 'notifications', label: 'Notifications', icon: Bell },
   { key: 'sessions', label: 'Recording Policies', icon: CircleDot },
 ];
 
 const TAB_COPY: Record<TabKey, { title: string; support: string }> = {
   branding: { title: 'Branding', support: 'Customize the platform logo and identity shown across the product.' },
   email: { title: 'Email Settings', support: 'Manage the templates used for platform emails.' },
-  notifications: { title: 'Notification', support: 'Choose which platform events trigger notifications.' },
+  notifications: { title: 'Notifications', support: 'Choose which platform events trigger notifications.' },
   sessions: { title: 'Recording Policies', support: 'Recording policies for remote sessions across the platform.' },
 };
 

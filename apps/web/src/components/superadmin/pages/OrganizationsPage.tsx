@@ -260,8 +260,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       variant: 'suspend',
       title: many ? `Suspend ${ids.length} customers?` : 'Suspend customer?',
       message: many
-        ? `This signs out and blocks all members of these ${ids.length} customers until you reactivate them.`
-        : "This signs out and blocks the customer's members until you reactivate it.",
+        ? `This signs out and blocks all users of these ${ids.length} customers until you reactivate them.`
+        : "This signs out and blocks the customer's users until you reactivate it.",
       confirmLabel: 'Suspend',
       onConfirm: () => runStatus('SUSPENDED', ids),
     });
@@ -276,8 +276,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       variant: 'activate',
       title: many ? `Activate ${ids.length} customers?` : 'Activate customer?',
       message: many
-        ? `This restores access for all members of these ${ids.length} customers.`
-        : "This restores access for the customer's members.",
+        ? `This restores access for all users of these ${ids.length} customers.`
+        : "This restores access for the customer's users.",
       confirmLabel: 'Activate',
       onConfirm: () => runStatus('ACTIVE', ids),
     });
@@ -292,8 +292,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       variant: 'delete',
       title: many ? `Delete ${ids.length} customers?` : 'Delete customer?',
       message: many
-        ? `This marks these ${ids.length} customers as deleted and signs out their members. You can restore them later by activating them.`
-        : 'This marks the customer as deleted and signs out its members. You can restore it later by activating it.',
+        ? `This marks these ${ids.length} customers as deleted and signs out their users. You can restore them later by activating them.`
+        : 'This marks the customer as deleted and signs out its users. You can restore it later by activating it.',
       confirmLabel: 'Delete',
       onConfirm: () => deleteOrgs(ids),
     });
@@ -335,7 +335,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
         ),
       );
       if (!emails.length) {
-        setActionError('No member emails found for the selected customers.');
+        setActionError('No user emails found for the selected customers.');
         return;
       }
       const mailto = `mailto:?bcc=${encodeURIComponent(emails.join(','))}`;
@@ -367,8 +367,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       {/* Title + CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-black">Customers</h1>
-          <p className="mt-1 text-sm text-black/70">Manage every customer on the platform — plans, members and status.</p>
+          <h1 className="text-lg font-semibold text-black">Customers & Licenses</h1>
+          <p className="mt-1 text-sm text-black/70">Manage every customer on the platform — plans, licenses, users and status.</p>
         </div>
         <button
           onClick={() => exportCsv(filtered)}

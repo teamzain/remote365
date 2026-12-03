@@ -111,7 +111,7 @@ const PlanDetailPage: React.FC<{ plan: Plan; onBack: () => void; onEdit: () => v
       <Section title="Resource Limits">
         <TwoUp>
           <ReadField label="Max Devices" value={limitLabel(plan.maxDevices)} />
-          <ReadField label="Max Members" value={limitLabel(plan.maxUsers)} />
+          <ReadField label="Max Users" value={limitLabel(plan.maxUsers)} />
         </TwoUp>
         <TwoUp>
           <ReadField label="Max Concurrent Sessions" value={limitLabel(plan.maxConcurrentSessions)} />

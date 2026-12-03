@@ -192,7 +192,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       {/* Title + CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-black">Remote Session Management</h1>
+          <h1 className="text-lg font-semibold text-black">Remote Sessions</h1>
           <p className="mt-1 text-sm text-black/70">Monitor and manage remote sessions across the entire platform.</p>
         </div>
         <button onClick={() => exportCsv(filtered)} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] px-4 text-sm font-medium text-white" style={{ background: 'linear-gradient(110.89deg, #FF8A00 36.19%, #FFB347 93.55%)' }}>

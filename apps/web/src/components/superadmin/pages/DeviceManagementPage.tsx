@@ -329,7 +329,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
             {menu === 'filters' && (
               <div className="absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 shadow-xl">
                 <button onClick={clearAllFilters} className={`flex w-full items-center justify-between border-b border-[rgba(26,29,33,0.08)] px-4 py-2.5 text-sm font-medium ${activeFilterCount === 0 ? 'text-[#FF8A00]' : 'text-[#111315]'} hover:bg-[#F9FAFB]`}>All Devices</button>
-                <FilterSection title="Device type" open={openSec.type} onToggle={() => setOpenSec((s) => ({ ...s, type: !s.type }))} options={DEVICE_TYPES} value={fType} onSelect={(v) => setFType((c) => (c === v ? null : v))} />
+                <FilterSection title="Device Type" open={openSec.type} onToggle={() => setOpenSec((s) => ({ ...s, type: !s.type }))} options={DEVICE_TYPES} value={fType} onSelect={(v) => setFType((c) => (c === v ? null : v))} />
                 <FilterSection title="Status" open={openSec.status} onToggle={() => setOpenSec((s) => ({ ...s, status: !s.status }))} options={STATUSES} value={fStatus} onSelect={(v) => setFStatus((c) => (c === v ? null : v))} />
                 <FilterSection title="Last seen" open={openSec.login} onToggle={() => setOpenSec((s) => ({ ...s, login: !s.login }))} options={LOGINS} value={fLogin} onSelect={(v) => setFLogin((c) => (c === v ? null : v))} />
               </div>
@@ -382,7 +382,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
               </th>
               <SortTh label="Device Type" sortKey="type" sort={sort} onSort={toggleSort} />
               <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
-              <SortTh label="User name" sortKey="user" sort={sort} onSort={toggleSort} align="center" />
+              <SortTh label="User" sortKey="user" sort={sort} onSort={toggleSort} align="center" />
               <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
               <SortTh label="Sessions" sortKey="sessions" sort={sort} onSort={toggleSort} />
               <SortTh label="Last seen" sortKey="lastSeen" sort={sort} onSort={toggleSort} align="center" />
