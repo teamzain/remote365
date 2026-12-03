@@ -7,6 +7,7 @@ import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
 import RemoveModal from '../RemoveModal';
 import DeviceDetailPage from './DeviceDetailPage';
+import { useSort, SortHeader, SortTh } from '../sortTable';
 
 /**
  * Super Admin → Device Management.
@@ -27,6 +28,7 @@ type Device = {
   sessions: number;
   lastSeenAgo: string;
   lastSeenAt: string;
+  lastSeenMs: number;
   lastLogin: string;
 };
 
@@ -109,6 +111,7 @@ const mapDevice = (d: ApiDevice): Device => ({
   sessions: d.sessions ?? 0,
   lastSeenAgo: relTime(d.lastSeenAt),
   lastSeenAt: fmtDateTime(d.lastSeenAt),
+  lastSeenMs: d.lastSeenAt ? new Date(d.lastSeenAt).getTime() : NaN,
   lastLogin: loginBucket(d.lastSeenAt),
 });
 
@@ -182,12 +185,16 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
     });
   }, [devices, query, fType, fStatus, fLogin]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (d: Device) => d.name, type: (d: Device) => d.type, org: (d: Device) => d.org, user: (d: Device) => d.userName, status: (d: Device) => d.status, sessions: (d: Device) => d.sessions, lastSeen: (d: Device) => d.lastSeenMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // A new filter or search also drops the selection: rows the admin can no
   // longer see must not ride along into a bulk block or remove.
   useEffect(() => { setPage(1); setSelected({}); }, [query, fType, fStatus, fLogin]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((d) => selected[d.id]);
   const toggleAll = () =>
@@ -364,15 +371,15 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-3">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Devices</span>
+                  <SortHeader label="Devices" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Device Type</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">User name</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Sessions</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Last seen</th>
+              <SortTh label="Device Type" sortKey="type" sort={sort} onSort={toggleSort} />
+              <SortTh label="Organization" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="User name" sortKey="user" sort={sort} onSort={toggleSort} align="center" />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Sessions" sortKey="sessions" sort={sort} onSort={toggleSort} />
+              <SortTh label="Last seen" sortKey="lastSeen" sort={sort} onSort={toggleSort} align="center" />
               <th className="px-6" />
             </tr>
           </thead>

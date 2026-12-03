@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
+import { useSort, SortHeader, SortTh } from '../sortTable';
 import DatePicker from '../DatePicker';
 import ConfirmModal from '../ConfirmModal';
 import ActivityLogsPage from './ActivityLogsPage';
@@ -179,6 +180,10 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     });
   }, [orgs, query, fPlan, fStatus, fCreated]);
 
+  const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
+    name: (o: Org) => o.name, owner: (o: Org) => o.ownerName, plan: (o: Org) => o.plan, users: (o: Org) => o.members, devices: (o: Org) => o.devices, status: (o: Org) => o.status, created: (o: Org) => o.createdAtMs,
+  });
+  useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
 
   // keep page in range when filters/data change
@@ -187,7 +192,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
   useEffect(() => { setPage(1); setSelected({}); }, [query, fPlan, fStatus, fCreated]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageRows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const allSelected = pageRows.length > 0 && pageRows.every((o) => selected[o.id]);
   const toggleAll = () =>
@@ -531,15 +536,15 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-2">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Organizations</span>
+                  <SortHeader label="Organizations" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Owner</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Plan</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Users</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Devices</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Created</th>
+              <SortTh label="Owner" sortKey="owner" sort={sort} onSort={toggleSort} />
+              <SortTh label="Plan" sortKey="plan" sort={sort} onSort={toggleSort} />
+              <SortTh label="Users" sortKey="users" sort={sort} onSort={toggleSort} />
+              <SortTh label="Devices" sortKey="devices" sort={sort} onSort={toggleSort} />
+              <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Created" sortKey="created" sort={sort} onSort={toggleSort} />
               <th className="px-6" />
             </tr>
           </thead>
