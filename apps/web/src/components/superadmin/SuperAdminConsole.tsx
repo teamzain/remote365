@@ -23,7 +23,7 @@ type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
 const NAV: { key: NavKey; label: string; icon: IconType }[] = [
   { key: 'home', label: 'Home', icon: HomeIcon },
-  { key: 'organizations', label: 'Organizations', icon: OrganizationIcon },
+  { key: 'organizations', label: 'Customers', icon: OrganizationIcon },
   { key: 'users', label: 'User Management', icon: UserIcon },
   { key: 'devices', label: 'Device Management', icon: DeviceIcon },
   { key: 'sessions', label: 'Remote Session', icon: RemoteIcon },
@@ -33,7 +33,7 @@ const NAV: { key: NavKey; label: string; icon: IconType }[] = [
 
 const TITLES: Record<NavKey, string> = {
   home: 'Home',
-  organizations: 'Organizations',
+  organizations: 'Customers',
   users: 'User Management',
   devices: 'Device Management',
   sessions: 'Remote Session',

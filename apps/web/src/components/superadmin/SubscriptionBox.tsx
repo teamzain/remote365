@@ -74,7 +74,7 @@ const SubscriptionBox: React.FC<{ ownerId?: string; ownerName?: string; onChange
     return (
       <section className="rounded-xl border border-[rgba(26,29,33,0.2)] bg-white p-6">
         <h3 className="text-base font-semibold text-[#111315]">Subscription</h3>
-        <p className="mt-2 text-sm text-[rgba(17,19,21,0.6)]">This organization has no owner with a subscription yet.</p>
+        <p className="mt-2 text-sm text-[rgba(17,19,21,0.6)]">This customer has no owner with a subscription yet.</p>
       </section>
     );
   }
@@ -99,8 +99,8 @@ const SubscriptionBox: React.FC<{ ownerId?: string; ownerName?: string; onChange
       variant: 'activate',
       title: `Change plan to ${target}?`,
       message: planChoice === 'TRIAL'
-        ? `This puts the organization back on a free trial${who}.`
-        : `This gives the organization the ${target} plan${who} straight away, with no end date and no charge.${sub?.stripeBilled ? ' They are paying through Stripe: this does not change or stop what Stripe charges them. Cancel that in Stripe, or use End subscription.' : ''}`,
+        ? `This puts the customer back on a free trial${who}.`
+        : `This gives the customer the ${target} plan${who} straight away, with no end date and no charge.${sub?.stripeBilled ? ' They are paying through Stripe: this does not change or stop what Stripe charges them. Cancel that in Stripe, or use End subscription.' : ''}`,
       confirmLabel: 'Change plan',
       onConfirm: () => run(() => api.patch('/api/billing/set-plan', { userId: ownerId, plan: planChoice }), `Plan changed to ${target}.`),
     });
@@ -112,7 +112,7 @@ const SubscriptionBox: React.FC<{ ownerId?: string; ownerName?: string; onChange
   const askEnd = () => setConfirm({
     variant: 'delete',
     title: 'End subscription now?',
-    message: `Every member of this organization is locked out at once and sees “Your free trial ended” until they pay or you give them a plan again.${sub?.stripeBilled ? ' Their Stripe subscription is cancelled immediately, with no refund.' : ''}`,
+    message: `Every user of this customer is locked out at once and sees “Your free trial ended” until they pay or you give them a plan again.${sub?.stripeBilled ? ' Their Stripe subscription is cancelled immediately, with no refund.' : ''}`,
     confirmLabel: 'End subscription',
     onConfirm: () => run(() => api.post(`/api/billing/admin/subscriptions/${ownerId}/end`), 'Subscription ended.'),
   });
@@ -159,7 +159,7 @@ const SubscriptionBox: React.FC<{ ownerId?: string; ownerName?: string; onChange
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm font-medium text-[#111315]"><Ban size={16} /> End subscription</label>
               <button onClick={askEnd} disabled={busy || (isTrial && sub.trialExpired)} className="h-10 rounded-[4px] border border-[#FECDCA] bg-white px-4 text-sm font-medium text-[#D92D20] hover:bg-[#FEF3F2] disabled:opacity-40">End now</button>
-              <p className="text-xs text-[rgba(17,19,21,0.6)]">Locks the organization{sub.stripeBilled ? ' and cancels Stripe billing' : ''}.</p>
+              <p className="text-xs text-[rgba(17,19,21,0.6)]">Locks the customer{sub.stripeBilled ? ' and cancels Stripe billing' : ''}.</p>
             </div>
           </div>
 

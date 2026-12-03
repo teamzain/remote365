@@ -89,7 +89,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
     setLoading(true);
     api.get(`/api/organizations/${org.id}`)
       .then((res: { data: Detail }) => { setDetail(res.data); setError(null); })
-      .catch(() => setError('Could not load organization details.'))
+      .catch(() => setError('Could not load customer details.'))
       .finally(() => setLoading(false));
   };
   useEffect(load, [org.id]);
@@ -146,7 +146,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
   const askUserSuspend = (m: Member) => setConfirm({
     variant: 'suspend',
     title: 'Suspend user?',
-    message: `This signs out and blocks ${m.name || m.email} until reactivated.${m.id === ownerId ? ' This suspends only this user — to suspend the whole organization, use “Suspend organization” at the top.' : ''}`,
+    message: `This signs out and blocks ${m.name || m.email} until reactivated.${m.id === ownerId ? ' This suspends only this user — to suspend the whole customer, use “Suspend customer” at the top.' : ''}`,
     confirmLabel: 'Suspend',
     onConfirm: () => run(() => api.patch(`/api/admin/users/${m.id}`, { status: 'SUSPENDED' })),
   });
@@ -183,12 +183,12 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
         <div className="flex shrink-0 items-center gap-2">
           {orgStatus === 'Active' && (
             <button onClick={askOrgSuspend} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-[4px] border border-[#FECDCA] bg-white px-4 text-sm font-medium text-[#D92D20] hover:bg-[#FEF3F2] disabled:opacity-40">
-              <Ban size={16} /> Suspend organization
+              <Ban size={16} /> Suspend customer
             </button>
           )}
           {orgStatus === 'Suspended' && (
             <button onClick={askOrgActivate} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-[4px] border border-[#ABEFC6] bg-white px-4 text-sm font-medium text-[#039855] hover:bg-[#ECFDF3] disabled:opacity-40">
-              <CheckCircle2 size={16} /> Activate organization
+              <CheckCircle2 size={16} /> Activate customer
             </button>
           )}
           <button onClick={exportCsv} className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-gradient-to-r from-[#FF8A00] to-[#FFB347] px-4 text-sm font-medium text-white hover:opacity-95">
@@ -258,7 +258,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
             </thead>
             <tbody>
               {loading && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">Loading users…</td></tr>}
-              {!loading && members.length === 0 && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No users in this organization.</td></tr>}
+              {!loading && members.length === 0 && <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No users for this customer.</td></tr>}
               {!loading && members.map((m) => {
                 const badge = memberStatus(m.status);
                 const isOpen = menu?.kind === 'user' && menu.id === m.id;
@@ -289,7 +289,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
                         <div className="absolute right-6 top-[60px] z-20 w-48 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 text-left shadow-xl">
                           <MenuItem icon={Eye} label="View Details" onClick={() => { setMenu(null); setDetailUser(m); }} />
                           <MenuItem icon={Mail} label="Send email" onClick={() => userSendEmail(m)} />
-                          <MenuItem icon={CheckCircle2} label={orgStatus !== 'Active' ? 'Activate user (organization suspended)' : 'Activate user'} onClick={() => userActivate(m)} disabled={busy || badge.label === 'Active'} />
+                          <MenuItem icon={CheckCircle2} label={orgStatus !== 'Active' ? 'Activate user (customer suspended)' : 'Activate user'} onClick={() => userActivate(m)} disabled={busy || badge.label === 'Active'} />
                           <MenuItem icon={LogOut} label="Force logout user" onClick={() => userForceLogout(m)} disabled={busy} />
                           <MenuItem icon={Ban} label="Suspend user" onClick={() => askUserSuspend(m)} disabled={busy || badge.label !== 'Active'} />
                           <MenuItem icon={Trash2} label="Delete user" danger onClick={() => askUserDelete(m)} disabled={busy} />
@@ -322,7 +322,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
             </thead>
             <tbody>
               {loading && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">Loading devices…</td></tr>}
-              {!loading && devices.length === 0 && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No devices in this organization.</td></tr>}
+              {!loading && devices.length === 0 && <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">No devices for this customer.</td></tr>}
               {!loading && devices.map((d) => {
                 const isOpen = menu?.kind === 'device' && menu.id === d.id;
                 return (

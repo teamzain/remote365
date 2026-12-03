@@ -148,9 +148,9 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       setOrgs(Array.isArray(data) ? data.map(mapOrg) : []);
     } catch (err: any) {
       const status = err?.response?.status;
-      if (status === 403) setError('You do not have permission to view organizations.');
+      if (status === 403) setError('You do not have permission to view customers.');
       else if (status === 401) setError('Your session has expired. Please sign in again.');
-      else setError(err?.response?.data?.error || 'Failed to load organizations. Check your connection and try again.');
+      else setError(err?.response?.data?.error || 'Failed to load customers. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -218,7 +218,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
 
   // --- bulk actions ---
   const exportCsv = (list: Org[]) => {
-    const header = ['Organization', 'Domain', 'Owner', 'Owner email', 'Plan', 'Users', 'Devices', 'Status', 'Created'];
+    const header = ['Customer', 'Domain', 'Owner', 'Owner email', 'Plan', 'Users', 'Devices', 'Status', 'Created'];
     const body = list.map((o) => [o.name, o.domain, o.ownerName, o.ownerEmail, o.plan, quota(o.members, o.membersLimit), quota(o.devices, o.devicesLimit), o.status, o.created]);
     const csv = [header, ...body]
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
@@ -226,7 +226,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'organizations.csv';
+    a.download = 'customers.csv';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -241,7 +241,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       await load();
       if (failure) setActionError(failure);
     } catch (err: any) {
-      setActionError(err?.response?.data?.error || 'Failed to reload organizations.');
+      setActionError(err?.response?.data?.error || 'Failed to reload customers.');
     } finally {
       setBusy(null);
       setMenu(null);
@@ -258,10 +258,10 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     const many = ids.length > 1;
     setConfirmModal({
       variant: 'suspend',
-      title: many ? `Suspend ${ids.length} organizations?` : 'Suspend organization?',
+      title: many ? `Suspend ${ids.length} customers?` : 'Suspend customer?',
       message: many
-        ? `This signs out and blocks all members of these ${ids.length} organizations until you reactivate them.`
-        : "This signs out and blocks the organization's members until you reactivate it.",
+        ? `This signs out and blocks all members of these ${ids.length} customers until you reactivate them.`
+        : "This signs out and blocks the customer's members until you reactivate it.",
       confirmLabel: 'Suspend',
       onConfirm: () => runStatus('SUSPENDED', ids),
     });
@@ -274,10 +274,10 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     const many = ids.length > 1;
     setConfirmModal({
       variant: 'activate',
-      title: many ? `Activate ${ids.length} organizations?` : 'Activate organization?',
+      title: many ? `Activate ${ids.length} customers?` : 'Activate customer?',
       message: many
-        ? `This restores access for all members of these ${ids.length} organizations.`
-        : "This restores access for the organization's members.",
+        ? `This restores access for all members of these ${ids.length} customers.`
+        : "This restores access for the customer's members.",
       confirmLabel: 'Activate',
       onConfirm: () => runStatus('ACTIVE', ids),
     });
@@ -290,10 +290,10 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
     const many = ids.length > 1;
     setConfirmModal({
       variant: 'delete',
-      title: many ? `Delete ${ids.length} organizations?` : 'Delete organization?',
+      title: many ? `Delete ${ids.length} customers?` : 'Delete customer?',
       message: many
-        ? `This marks these ${ids.length} organizations as deleted and signs out their members. You can restore them later by activating them.`
-        : 'This marks the organization as deleted and signs out its members. You can restore it later by activating it.',
+        ? `This marks these ${ids.length} customers as deleted and signs out their members. You can restore them later by activating them.`
+        : 'This marks the customer as deleted and signs out its members. You can restore it later by activating it.',
       confirmLabel: 'Delete',
       onConfirm: () => deleteOrgs(ids),
     });
@@ -309,7 +309,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       await load();
       if (failure) setActionError(failure);
     } catch (err: any) {
-      setActionError(err?.response?.data?.error || 'Failed to reload organizations.');
+      setActionError(err?.response?.data?.error || 'Failed to reload customers.');
     } finally {
       setBusy(null);
       setMenu(null);
@@ -335,7 +335,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
         ),
       );
       if (!emails.length) {
-        setActionError('No member emails found for the selected organizations.');
+        setActionError('No member emails found for the selected customers.');
         return;
       }
       const mailto = `mailto:?bcc=${encodeURIComponent(emails.join(','))}`;
@@ -367,8 +367,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
       {/* Title + CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-black">Organizations</h1>
-          <p className="mt-1 text-sm text-black/70">Manage every organization on the platform — plans, members and status.</p>
+          <h1 className="text-lg font-semibold text-black">Customers</h1>
+          <p className="mt-1 text-sm text-black/70">Manage every customer on the platform — plans, members and status.</p>
         </div>
         <button
           onClick={() => exportCsv(filtered)}
@@ -387,7 +387,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search organizations..."
+            placeholder="Search customers..."
             className="w-full bg-transparent text-sm outline-none placeholder:text-[rgba(17,19,21,0.4)]"
           />
         </div>
@@ -426,7 +426,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
                     activeFilterCount === 0 ? 'text-[#FF8A00]' : 'text-[#111315]'
                   } hover:bg-[#F9FAFB]`}
                 >
-                  All Organizations
+                  All Customers
                 </button>
 
                 <FilterSection
@@ -536,7 +536,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               <th className="px-6 text-left align-middle">
                 <div className="flex items-center gap-2">
                   <Checkbox checked={allSelected} onChange={toggleAll} />
-                  <SortHeader label="Organizations" sortKey="name" sort={sort} onSort={toggleSort} />
+                  <SortHeader label="Customers" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
               <SortTh label="Owner" sortKey="owner" sort={sort} onSort={toggleSort} />
@@ -553,7 +553,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               <tr className="border-t border-[rgba(26,29,33,0.3)]">
                 <td colSpan={8} className="px-6 py-12 text-center">
                   <span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]">
-                    <Loader2 size={16} className="animate-spin" /> Loading organizations…
+                    <Loader2 size={16} className="animate-spin" /> Loading customers…
                   </span>
                 </td>
               </tr>
@@ -577,10 +577,10 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               <tr className="border-t border-[rgba(26,29,33,0.3)]">
                 <td colSpan={8} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">
                   {orgs.length === 0
-                    ? 'No organizations yet.'
+                    ? 'No customers yet.'
                     : query || activeFilterCount
-                      ? 'No organizations match your filters.'
-                      : 'No organizations yet.'}
+                      ? 'No customers match your filters.'
+                      : 'No customers yet.'}
                 </td>
               </tr>
             )}

@@ -282,7 +282,7 @@ const TopOrganizations: React.FC<{ data: { name: string; members: number; pct: n
       </div>
       <div className="my-3 h-px bg-[rgba(26,29,33,0.15)]" />
       <div className="flex flex-col gap-[18px]">
-        {data.length === 0 && <span className="text-sm text-black/40">No organizations yet</span>}
+        {data.length === 0 && <span className="text-sm text-black/40">No customers yet</span>}
         {data.map((o, i) => (
           <div key={o.name + i} className="grid grid-cols-[28px_1fr_110px_56px] items-center gap-2 text-[12px] font-medium text-black">
             <span>{String(i + 1).padStart(2, '0')}</span>
@@ -325,7 +325,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       <div className="flex flex-col gap-7">
         <div>
           <h1 className="text-lg font-semibold text-black">Platform Overview</h1>
-          <p className="mt-1 text-sm text-black/70">Key metrics across every organization on the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Key metrics across every customer on the platform.</p>
         </div>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
@@ -353,10 +353,10 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
   // `nav: null` = a read-only figure with no page behind it yet (support
   // tickets); it used to open a "coming soon" placeholder.
   const cards: { label: string; value: number; delta?: number; icon: IconType; nav: NavTarget | null }[] = [
-    { label: 'Total organizations', value: stats.totalOrganizations, delta: deltas.totalOrganizations, icon: Globe, nav: 'organizations' },
-    { label: 'Active organizations', value: stats.activeOrganizations, icon: CheckCircle2, nav: 'organizations' },
-    { label: 'Paid organizations', value: stats.paidOrganizations, icon: CreditCard, nav: 'organizations' },
-    { label: 'Trial organizations', value: stats.trialOrganizations, icon: Clock, nav: 'organizations' },
+    { label: 'Total customers', value: stats.totalOrganizations, delta: deltas.totalOrganizations, icon: Globe, nav: 'organizations' },
+    { label: 'Active customers', value: stats.activeOrganizations, icon: CheckCircle2, nav: 'organizations' },
+    { label: 'Paid customers', value: stats.paidOrganizations, icon: CreditCard, nav: 'organizations' },
+    { label: 'Trial customers', value: stats.trialOrganizations, icon: Clock, nav: 'organizations' },
     { label: 'Total users', value: stats.totalUsers, delta: deltas.totalUsers, icon: Users, nav: 'users' },
     { label: 'Total devices', value: stats.totalDevices, delta: deltas.totalDevices, icon: Monitor, nav: 'devices' },
     { label: 'Active remote sessions', value: stats.activeSessions, icon: Network, nav: 'sessions' },
@@ -368,7 +368,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       {/* Title */}
       <div>
         <h1 className="text-lg font-semibold text-black">Platform Overview</h1>
-        <p className="mt-1 text-sm text-black/70">Key metrics across every organization on the platform.</p>
+        <p className="mt-1 text-sm text-black/70">Key metrics across every customer on the platform.</p>
       </div>
 
       {/* Stat cards */}
@@ -406,7 +406,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
         <Card className="lg:col-span-2">
           <div className="flex items-start justify-between">
             <div>
-              <h3 className="text-lg font-medium text-black">Organizations growth</h3>
+              <h3 className="text-lg font-medium text-black">Customer growth</h3>
               <p className="mt-1 text-sm text-black/60">Cumulative total vs newly added, last 12 months</p>
             </div>
             <div className="flex items-center gap-4 text-xs text-[rgba(17,19,21,0.6)]">
@@ -424,7 +424,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
 
         <Card>
           <h3 className="text-lg font-medium text-black">Plans distribution</h3>
-          <p className="mt-1 text-sm text-black/60">Organizations by subscription plan</p>
+          <p className="mt-1 text-sm text-black/60">Customers by subscription plan</p>
           <div className="mt-6">
             <AnimatedPieChart data={data.planDistribution} centerLabel="Orgs" />
           </div>
@@ -499,7 +499,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
 
         <Card>
           <div className="mb-5 flex items-center justify-between">
-            <h3 className="text-lg font-medium text-[#111315]">Top organizations</h3>
+            <h3 className="text-lg font-medium text-[#111315]">Top customers</h3>
             <button
               type="button"
               onClick={() => onNavigate?.('organizations')}

@@ -163,7 +163,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
   };
 
   const exportCsv = (rows: Session[]) => {
-    const header = ['Session', 'Name', 'Type', 'Host', 'Host email', 'Organization', 'Participants', 'Status', 'Duration', 'Started'];
+    const header = ['Session', 'Name', 'Type', 'Host', 'Host email', 'Customer', 'Participants', 'Status', 'Duration', 'Started'];
     const body = rows.map((s) => [s.code, s.name, s.type, s.host, s.hostEmail, s.org, String(s.participants), s.status, s.duration, `${s.startedDate} ${s.startedTime}`]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -251,7 +251,7 @@ const RemoteSessionPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
                 </div>
               </th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Host</th>
-              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Organization</th>
+              <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Customer</th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Participants</th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
               <th className="px-6 text-left text-[12px] font-medium leading-[17px] text-[#111315]">Duration</th>
