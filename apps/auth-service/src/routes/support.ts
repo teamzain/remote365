@@ -3,6 +3,7 @@ import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma, verifyToken, redisPublisher } from '@remotelink/shared';
 import nodemailer from 'nodemailer';
 import { emailCard, emailDetails, escapeHtml, multiline } from '../utils/emailCard';
+import { commentFromDescription, createTicketWithNumber, isFeedbackCategory, NOT_FEEDBACK, ratingFromSubject, saveFeedback } from '../utils/feedback';
 
 
 const transporter = nodemailer.createTransport({
@@ -137,7 +138,8 @@ export default async function supportRoutes(fastify: FastifyInstance) {
 
     try {
       const tickets = await (prisma as any).supportTicket.findMany({
-        where: { userId: decoded.userId },
+        // Old mobile feedback rows are not cases (Super Admin > Feedback).
+        where: { userId: decoded.userId, ...NOT_FEEDBACK },
         orderBy: { createdAt: 'desc' },
         // Replies from Remote365 support (Super Admin > Support Tickets).
         include: { messages: { orderBy: { createdAt: 'asc' }, select: { id: true, authorName: true, fromAdmin: true, body: true, createdAt: true } } },
@@ -163,19 +165,44 @@ export default async function supportRoutes(fastify: FastifyInstance) {
     const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
     const userEmail = user?.email || 'Unknown User';
 
-    const displayId = `TIC-${Math.floor(1000 + Math.random() * 8999)}`;
+    // The published mobile apps send feedback here (category "feedback").
+    // It goes to Super Admin > Feedback, not into the support cases.
+    if (isFeedbackCategory(category)) {
+      try {
+        const fb = await saveFeedback({
+          userId: decoded.userId, userEmail: user?.email, source: 'mobile',
+          rating: ratingFromSubject(subject), comment: commentFromDescription(description),
+        });
+        const stars = fb.rating;
+        transporter.sendMail({
+          from: `"Remote365 Feedback" <${process.env.SMTP_USER}>`,
+          to: SUPPORT_EMAIL,
+          replyTo: user?.email || undefined,
+          subject: `[Feedback] ${stars ? `${stars}/5` : 'No rating'} from ${userEmail} (mobile)`,
+          text: `New feedback from the mobile app:
+
+User: ${userEmail}
+Rating: ${stars || 'none'}/5
+
+${fb.comment || '(no comment)'}`,
+          html: teamEmail({ title: 'New Feedback', intro: 'A user sent feedback from the mobile app.', rows: [['User', userEmail], ['Rating', stars ? `${stars} / 5` : 'No rating'], ['App', 'Mobile']], message: fb.comment || '(no comment)', replyTo: user?.email || undefined }),
+        }).catch((mailErr: any) => console.error(`[Support] Mobile feedback email failed: ${mailErr?.message || mailErr}`));
+        return reply.send({ id: fb.id, feedback: true, subject, status: 'Received', createdAt: fb.createdAt });
+      } catch (err: any) {
+        console.error(`[Support] Feedback save failed: ${err?.message || err}`);
+        return reply.code(500).send({ error: 'Could not send your feedback right now. Please try again in a minute.' });
+      }
+    }
 
     try {
-      const ticket = await (prisma as any).supportTicket.create({
-        data: {
-          userId: decoded.userId,
-          displayId,
-          subject,
-          description,
-          category: category || 'Other',
-          status: 'Open'
-        }
+      const ticket = await createTicketWithNumber({
+        userId: decoded.userId,
+        subject,
+        description,
+        category: category || 'Other',
+        status: 'Open',
       });
+      const displayId: string = ticket.displayId;
 
       // Notify the team; confirm to the user. Mail failures are logged and
       // never turn the created ticket into an error.
@@ -207,8 +234,9 @@ export default async function supportRoutes(fastify: FastifyInstance) {
 
       return reply.send(ticket);
     } catch (err: any) {
+      // Never show a case that was not saved.
       console.error(`[Support] Ticket create failed: ${err?.message || err}`);
-      return reply.send({ id: 'mock-id', displayId, subject, status: 'Open', createdAt: new Date() });
+      return reply.code(500).send({ error: 'Could not open your support case right now. Please try again in a minute.' });
     }
   });
 
@@ -225,6 +253,14 @@ export default async function supportRoutes(fastify: FastifyInstance) {
     if (!stars && !text) return reply.code(400).send({ error: 'Add a rating or a comment.' });
     const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
     const userEmail = user?.email || 'Unknown User';
+    // Saved first (Super Admin > Feedback), so a mail problem never loses it.
+    let saved = false;
+    try {
+      await saveFeedback({ userId: decoded.userId, userEmail: user?.email, rating: stars, comment: text, source: 'desktop', page, appVersion });
+      saved = true;
+    } catch (err: any) {
+      console.error(`[Support] Feedback save failed: ${err?.message || err}`);
+    }
     try {
       await transporter.sendMail({
         from: `"Remote365 Feedback" <${process.env.SMTP_USER}>`,
@@ -246,6 +282,7 @@ export default async function supportRoutes(fastify: FastifyInstance) {
       return reply.send({ success: true });
     } catch (err: any) {
       console.error(`[Support] Feedback email failed: ${err?.message || err}`);
+      if (saved) return reply.send({ success: true, emailed: false });
       return reply.code(502).send({ error: 'Could not send your feedback right now. Please try again in a minute.' });
     }
   });

@@ -57,7 +57,7 @@ export default async function adminOverviewRoutes(fastify: FastifyInstance) {
       prisma.device.findMany({ select: { createdAt: true } }),
       (prisma as any).remoteSession.findMany({ select: { createdAt: true } }),
       (prisma as any).loginEvent.findMany({ where: { result: 'SUCCESS' }, select: { createdAt: true } }),
-      (prisma as any).supportTicket.count({ where: { status: 'Open' } }),
+      (prisma as any).supportTicket.count({ where: { status: 'Open', NOT: { category: { equals: 'feedback', mode: 'insensitive' } } } }),
       // Candidate live sessions — verified against Redis below. A bare
       // status:'ACTIVE' count also swept up expired grants and rows orphaned
       // by unclean disconnects, which made the KPI read "8" on an idle fleet.

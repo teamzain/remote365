@@ -4,6 +4,7 @@ import { hasPermission, prisma, verifyToken } from '@remotelink/shared';
 import { emailCard, escapeHtml, multiline } from '../utils/emailCard';
 import { smtpConfigured } from '../utils/emailTemplates';
 import { getPublicWebUrl } from '../utils/publicUrls';
+import { NOT_FEEDBACK } from '../utils/feedback';
 
 /**
  * Super Admin -> Support Tickets. Every customer's tickets in one list, with
@@ -15,6 +16,7 @@ import { getPublicWebUrl } from '../utils/publicUrls';
  */
 
 const STATUSES = ['Open', 'In Review', 'Closed'];
+const FEEDBACK_STATUSES = ['New', 'Seen'];
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -43,7 +45,7 @@ export default async function adminSupportRoutes(fastify: FastifyInstance) {
   // GET /api/admin/support/tickets?status=Open
   fastify.get('/tickets', async (request: FastifyRequest, reply: FastifyReply) => {
     const { status } = (request.query || {}) as any;
-    const where: any = {};
+    const where: any = { ...NOT_FEEDBACK };
     if (status && STATUSES.includes(String(status))) where.status = String(status);
     const tickets = await (prisma as any).supportTicket.findMany({
       where,
@@ -55,7 +57,7 @@ export default async function adminSupportRoutes(fastify: FastifyInstance) {
         messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true, fromAdmin: true } },
       },
     });
-    const counts = await (prisma as any).supportTicket.groupBy({ by: ['status'], _count: { _all: true } });
+    const counts = await (prisma as any).supportTicket.groupBy({ by: ['status'], where: NOT_FEEDBACK, _count: { _all: true } });
     const byStatus: Record<string, number> = { Open: 0, 'In Review': 0, Closed: 0 };
     for (const c of counts) byStatus[c.status] = c._count._all;
     return reply.send({
@@ -100,6 +102,66 @@ export default async function adminSupportRoutes(fastify: FastifyInstance) {
     if (!exists) return reply.code(404).send({ error: 'Ticket not found' });
     const t = await (prisma as any).supportTicket.update({ where: { id }, data: { status: String(status) } });
     return reply.send(t);
+  });
+
+  // GET /api/admin/support/feedback?status=New&rating=1
+  // In-app feedback from the desktop and mobile apps, newest first.
+  fastify.get('/feedback', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { status, rating } = (request.query || {}) as any;
+    const where: any = {};
+    if (FEEDBACK_STATUSES.includes(String(status))) where.status = String(status);
+    const r = Number(rating);
+    if (Number.isInteger(r) && r >= 0 && r <= 5 && rating !== undefined && rating !== '') where.rating = r;
+    const items = await (prisma as any).appFeedback.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+      include: { user: { select: userSelect } },
+    });
+    const all = await (prisma as any).appFeedback.findMany({ select: { status: true, rating: true } });
+    const byStatus: Record<string, number> = { New: 0, Seen: 0 };
+    const byRating: Record<string, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let sum = 0; let rated = 0;
+    for (const f of all) {
+      byStatus[f.status] = (byStatus[f.status] || 0) + 1;
+      byRating[f.rating] = (byRating[f.rating] || 0) + 1;
+      if (f.rating > 0) { sum += f.rating; rated++; }
+    }
+    return reply.send({
+      feedback: items.map((f: any) => ({
+        id: f.id,
+        rating: f.rating,
+        comment: f.comment,
+        source: f.source,
+        page: f.page,
+        appVersion: f.appVersion,
+        status: f.status,
+        createdAt: f.createdAt,
+        user: f.user ? { id: f.user.id, name: f.user.name, email: f.user.email } : (f.userEmail ? { id: null, name: null, email: f.userEmail } : null),
+        customer: f.user?.organization ? { id: f.user.organization.id, name: f.user.organization.name } : null,
+      })),
+      total: all.length,
+      byStatus,
+      byRating,
+      average: rated ? Math.round((sum / rated) * 10) / 10 : null,
+    });
+  });
+
+  // PATCH /api/admin/support/feedback/:id  { status: 'New' | 'Seen' }
+  fastify.patch('/feedback/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as any;
+    const { status } = (request.body || {}) as any;
+    if (!FEEDBACK_STATUSES.includes(String(status))) return reply.code(400).send({ error: 'Status must be New or Seen' });
+    const exists = await (prisma as any).appFeedback.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) return reply.code(404).send({ error: 'Feedback not found' });
+    const f = await (prisma as any).appFeedback.update({ where: { id }, data: { status: String(status) } });
+    return reply.send(f);
+  });
+
+  // POST /api/admin/support/feedback/seen  -> marks every New item Seen
+  fastify.post('/feedback/seen', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const res = await (prisma as any).appFeedback.updateMany({ where: { status: 'New' }, data: { status: 'Seen' } });
+    return reply.send({ updated: res.count });
   });
 
   // POST /api/admin/support/tickets/:id/replies  { body, status? }
