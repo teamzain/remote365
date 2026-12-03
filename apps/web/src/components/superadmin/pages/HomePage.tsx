@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, Users, Monitor, Network, Ticket, CheckCircle2, CreditCard, Clock } from 'lucide-react';
+import { Globe, Users, Monitor, Network, Ticket, CreditCard, Clock, Lock } from 'lucide-react';
 import api from '../../../lib/api';
 
 /**
@@ -16,8 +16,12 @@ type Overview = {
   stats: {
     totalOrganizations: number; activeOrganizations: number; paidOrganizations: number; trialOrganizations: number;
     totalUsers: number; totalDevices: number; activeSessions: number; openTickets: number;
+    // Older servers do not send these; the cards fall back to the trial total.
+    trialsRunning?: number; trialsEnded?: number;
   };
   deltas: { totalOrganizations: number; totalUsers: number; totalDevices: number };
+  // This month so far vs the same days of last month (older servers: absent).
+  monthToDate?: { newUsers: { current: number; previous: number }; logins: { current: number; previous: number } };
   orgGrowth: { month: string; total: number; new: number }[];
   userGrowth: { month: string; value: number }[];
   loginTrend: { month: string; value: number }[];
@@ -354,9 +358,10 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
   // tickets); it used to open a "coming soon" placeholder.
   const cards: { label: string; value: number; delta?: number; icon: IconType; nav: NavTarget | null }[] = [
     { label: 'Total customers', value: stats.totalOrganizations, delta: deltas.totalOrganizations, icon: Globe, nav: 'organizations' },
-    { label: 'Active customers', value: stats.activeOrganizations, icon: CheckCircle2, nav: 'organizations' },
     { label: 'Paid customers', value: stats.paidOrganizations, icon: CreditCard, nav: 'organizations' },
-    { label: 'Trial customers', value: stats.trialOrganizations, icon: Clock, nav: 'organizations' },
+    { label: 'Trials running', value: stats.trialsRunning ?? stats.trialOrganizations, icon: Clock, nav: 'organizations' },
+    // Trial ended = locked out until they pay or are given a plan.
+    { label: 'Trials ended (locked)', value: stats.trialsEnded ?? 0, icon: Lock, nav: 'organizations' },
     { label: 'Total users', value: stats.totalUsers, delta: deltas.totalUsers, icon: Users, nav: 'users' },
     { label: 'Total devices', value: stats.totalDevices, delta: deltas.totalDevices, icon: Monitor, nav: 'devices' },
     { label: 'Active remote sessions', value: stats.activeSessions, icon: Network, nav: 'sessions' },
@@ -450,8 +455,9 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
       {(() => {
         const series = data.userGrowth;
         const total = series.reduce((s, d) => s + d.value, 0);
-        const cur = series[series.length - 1]?.value ?? 0;
-        const prev = series[series.length - 2]?.value ?? 0;
+        const mtd = data.monthToDate?.newUsers;
+        const cur = mtd ? mtd.current : series[series.length - 1]?.value ?? 0;
+        const prev = mtd ? mtd.previous : series[series.length - 2]?.value ?? 0;
         const pct = prev > 0 ? ((cur - prev) / prev) * 100 : cur > 0 ? 100 : 0;
         const up = pct >= 0;
         return (
@@ -462,7 +468,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
                 {total.toLocaleString()} <span className="text-sm font-normal text-black/50">in the last 12 months</span>
               </p>
               <p className={`text-sm font-medium ${up ? 'text-[#149D52]' : 'text-[#D92D20]'}`}>
-                {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs last month
+                {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs the same days last month
               </p>
             </div>
             <div className="mt-5">
@@ -477,8 +483,9 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
         {(() => {
           const series = data.loginTrend;
           const total = series.reduce((s, d) => s + d.value, 0);
-          const cur = series[series.length - 1]?.value ?? 0;
-          const prev = series[series.length - 2]?.value ?? 0;
+          const mtd = data.monthToDate?.logins;
+          const cur = mtd ? mtd.current : series[series.length - 1]?.value ?? 0;
+          const prev = mtd ? mtd.previous : series[series.length - 2]?.value ?? 0;
           const pct = prev > 0 ? ((cur - prev) / prev) * 100 : cur > 0 ? 100 : 0;
           const up = pct >= 0;
           return (
@@ -486,7 +493,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
               <div className="flex flex-col gap-1">
                 <h3 className="text-lg font-medium text-black">Login activity</h3>
                 <p className={`text-sm font-medium ${up ? 'text-[#149D52]' : 'text-[#D92D20]'}`}>
-                  {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs last month
+                  {up ? '▲' : '▼'} {Math.abs(Math.round(pct))}% vs the same days last month
                 </p>
                 <p className="text-sm font-medium text-[#111315]">{total.toLocaleString()} successful sign-ins · last 12 months</p>
               </div>

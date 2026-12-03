@@ -8,6 +8,7 @@ import { runBulk } from '../bulk';
 import RemoveModal from '../RemoveModal';
 import DeviceDetailPage from './DeviceDetailPage';
 import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 
 /**
  * Super Admin → Device Management.
@@ -48,7 +49,6 @@ type ApiDevice = {
   createdAt?: string;
 };
 
-const PAGE_SIZE = 8;
 
 const statusStyles: Record<string, string> = {
   Online: 'bg-[#ECFDF3] text-[#34C759]',
@@ -85,9 +85,11 @@ const fmtDateTime = (iso?: string) => {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  const date = `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
-  return `${date}, ${time}`;
+  // Same "Dec 03, 2026" form as every other admin table; 3/12/2026 read as
+  // 12 March in the US.
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${date}|${time}`;
 };
 
 const loginBucket = (iso?: string): string => {
@@ -129,6 +131,8 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
   const [query, setQuery] = useState(initialQuery);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('devices');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
 
   const [fType, setFType] = useState<string | null>(null);
   const [fStatus, setFStatus] = useState<string | null>(null);
@@ -218,7 +222,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
 
   const exportCsv = (rows: Device[]) => {
     const header = ['Device', 'Device ID', 'Type', 'Customer', 'User', 'Email', 'Status', 'Sessions', 'Last seen', 'Registered on'];
-    const body = rows.map((d) => [d.name, d.deviceId, d.type, d.org, d.userName, d.userEmail, d.status, String(d.sessions), d.lastSeenAt, d.registeredOn]);
+    const body = rows.map((d) => [d.name, d.deviceId, d.type, d.org, d.userName, d.userEmail, d.status, String(d.sessions), d.lastSeenAt.replace('|', ' '), d.registeredOn.replace('|', ' ')]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
@@ -426,11 +430,11 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
                 <td className="px-6 align-middle text-sm text-[#111315]">{d.sessions || 0}</td>
                 <td className="px-6 text-center align-middle">
                   <p className="text-sm text-[#111315]">{d.lastSeenAgo}</p>
-                  <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.lastSeenAt}</p>
+                  <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.lastSeenAt.replace('|', ', ')}</p>
                 </td>
                 <td className="px-6 text-center align-middle">
-                  <p className="text-sm text-[#111315]">{d.registeredOn.split(', ')[0]}</p>
-                  {d.registeredOn !== '—' && <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.registeredOn.split(', ')[1]}</p>}
+                  <p className="text-sm text-[#111315]">{d.registeredOn.split('|')[0]}</p>
+                  {d.registeredOn !== '—' && <p className="text-xs text-[rgba(17,19,21,0.6)]">{d.registeredOn.split('|')[1]}</p>}
                 </td>
                 <td className="px-6 align-middle">
                   <button onClick={(e) => openRowMenu(e, d.id)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-[rgba(26,29,33,0.6)] hover:bg-[#F3F4F6] ${rowMenu?.id === d.id ? 'bg-[#F3F4F6]' : ''}`}><MoreVertical size={18} /></button>
@@ -448,7 +452,7 @@ const DeviceManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuer
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

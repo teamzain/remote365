@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { billedThroughStripe, pickCustomerSubscriptionUser, trialState } from '../utils/customer-subscription';
 import { hasPermission, prisma, verifyToken, getMergedPlanCatalog, effectivePlanId } from '@remotelink/shared';
 
 /**
@@ -11,7 +12,7 @@ import { hasPermission, prisma, verifyToken, getMergedPlanCatalog, effectivePlan
  * `billing:viewRevenue`.
  */
 
-type BillingStatus = 'Paid' | 'Trial' | 'Past Due' | 'Cancelled';
+type BillingStatus = 'Paid' | 'Granted' | 'Trial' | 'Trial ended' | 'Past Due' | 'Cancelled';
 
 // Monthly-recurring value of one subscription on `plan`: yearly prices are
 // spread over 12 months, one-time prices don't recur, and plans without a
@@ -26,11 +27,13 @@ const monthlyAmount = (plan?: { price: number | 'Custom'; billingPeriod?: string
   return plan.price;
 };
 
-const statusOf = (sub: { status: string }, planId: string): BillingStatus => {
+// Paid = billed through Stripe. Granted = a paid plan an admin gave for free:
+// it brings no money, so it is not revenue.
+const statusOf = (sub: any, planId: string): BillingStatus => {
   if (sub.status === 'PAST_DUE') return 'Past Due';
   if (sub.status === 'CANCELLED') return 'Cancelled';
-  if (planId === 'TRIAL' || sub.status === 'TRIALING') return 'Trial';
-  return 'Paid';
+  if (planId === 'TRIAL' || sub.status === 'TRIALING') return trialState(sub).trialEnded ? 'Trial ended' : 'Trial';
+  return billedThroughStripe(sub) ? 'Paid' : 'Granted';
 };
 
 export default async function adminBillingRoutes(fastify: FastifyInstance) {
@@ -47,15 +50,21 @@ export default async function adminBillingRoutes(fastify: FastifyInstance) {
       include: {
         user: {
           select: {
+            id: true,
             name: true,
             email: true,
             status: true,
+            role: true,
+            createdAt: true,
             organization: {
               select: {
                 id: true,
                 name: true,
                 status: true,
-                users: { where: { status: { not: 'DELETED' } }, select: { id: true } },
+                users: {
+                  where: { status: { not: 'DELETED' } },
+                  select: { id: true, role: true, status: true, createdAt: true, subscription: { select: { id: true } } },
+                },
               },
             },
           },
@@ -71,8 +80,17 @@ export default async function adminBillingRoutes(fastify: FastifyInstance) {
     const catalog = await getMergedPlanCatalog();
     const planById = new Map(catalog.map((p) => [p.id.toUpperCase(), p]));
 
+    // One record per customer: its own subscription by the shared rule. Rows
+    // with no customer (the platform super admin) and a customer's second
+    // subscription row are not customers' billing.
+    const governing = (s: any) => {
+      const org = s.user?.organization;
+      if (!org) return false;
+      const pick = pickCustomerSubscriptionUser<any>(org.users.map((u: any) => ({ ...u, subscription: u.subscription })));
+      return !pick || pick.id === s.user.id;
+    };
     const records = subs
-      .filter((s) => s.user && s.user.status !== 'DELETED' && s.user.organization?.status !== 'DELETED')
+      .filter((s) => s.user && s.user.status !== 'DELETED' && s.user.organization && s.user.organization.status !== 'DELETED' && governing(s))
       .map((s) => {
         const planId = String(effectivePlanId(s as any)).toUpperCase();
         const plan = planById.get(planId);
@@ -94,13 +112,21 @@ export default async function adminBillingRoutes(fastify: FastifyInstance) {
           paidSince: (s as any).paidSince ? new Date((s as any).paidSince).toISOString() : null,
           users: org ? org.users.length : 1,
           status: statusOf(s, planId),
+          billedVia: planId === 'TRIAL' ? null : billedThroughStripe(s) ? 'Stripe' : 'Granted',
+          ...trialState(s),
         };
       });
 
     const paid = records.filter((r) => r.status === 'Paid');
+    const granted = records.filter((r) => r.status === 'Granted');
     const mrr = (rows: typeof paid) => Math.round(rows.reduce((sum, r) => sum + (r.monthlyAmount ?? 0), 0) * 100) / 100;
     const stats = {
+      // Money actually billed through Stripe each month.
       monthlyRevenue: mrr(paid),
+      grantedPlans: granted.length,
+      // List-price value of the free grants, shown apart from revenue.
+      grantedValue: mrr(granted),
+      trialsEnded: records.filter((r) => r.status === 'Trial ended').length,
       // "New" = went paid this month (paidSince). The row itself is born at
       // sign-up as a trial, so keying on createdAt never counted an upgrade.
       newRevenueThisMonth: mrr(paid.filter((r) => r.paidSince && new Date(r.paidSince).getTime() >= monthStart.getTime())),
