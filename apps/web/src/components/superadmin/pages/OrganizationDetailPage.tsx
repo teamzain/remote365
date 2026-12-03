@@ -3,6 +3,7 @@ import { ArrowLeft, Download, Users, UserCheck, Monitor, MonitorPlay, MoreVertic
 import api from '../../../lib/api';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
+import SubscriptionBox from '../SubscriptionBox';
 
 /**
  * Super Admin -> Organizations -> Organization detail.
@@ -230,6 +231,15 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
       </div>
 
       {error && <div className="rounded-lg bg-[#FEF3F2] px-4 py-2 text-sm text-[#D92D20]">{error}</div>}
+
+      {/* Subscription (held by the owner) */}
+      {!loading && (
+        <SubscriptionBox
+          ownerId={ownerId}
+          ownerName={(() => { const o = members.find((m) => m.id === ownerId); return o ? (o.name || o.email) : undefined; })()}
+          onChanged={load}
+        />
+      )}
 
       {/* All Users */}
       <div className="flex flex-col gap-4">
