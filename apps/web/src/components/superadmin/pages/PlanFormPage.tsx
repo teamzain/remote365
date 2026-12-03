@@ -275,7 +275,7 @@ const PlanFormPage: React.FC<{
           <Field label="Max Devices" error={errors.maxDevices} hint="Leave empty for unlimited">
             <TextInput value={form.maxDevices} onChange={set('maxDevices')} placeholder="e.g. 50" invalid={!!errors.maxDevices} />
           </Field>
-          <Field label="Max Members" error={errors.maxMembers} hint="Leave empty for unlimited">
+          <Field label="Max Users" error={errors.maxMembers} hint="Leave empty for unlimited">
             <TextInput value={form.maxMembers} onChange={set('maxMembers')} placeholder="e.g. 5" invalid={!!errors.maxMembers} />
           </Field>
         </TwoUp>

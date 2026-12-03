@@ -278,7 +278,7 @@ const TopOrganizations: React.FC<{ data: { name: string; members: number; pct: n
         <span>#</span>
         <span>Name</span>
         <span>Popularity</span>
-        <span className="text-center">Members</span>
+        <span className="text-center">Users</span>
       </div>
       <div className="my-3 h-px bg-[rgba(26,29,33,0.15)]" />
       <div className="flex flex-col gap-[18px]">
@@ -426,7 +426,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
           <h3 className="text-lg font-medium text-black">Plans distribution</h3>
           <p className="mt-1 text-sm text-black/60">Customers by subscription plan</p>
           <div className="mt-6">
-            <AnimatedPieChart data={data.planDistribution} centerLabel="Orgs" />
+            <AnimatedPieChart data={data.planDistribution} centerLabel="Customers" />
           </div>
           <div className="mt-6 flex flex-col gap-2">
             {data.planDistribution.length === 0 && <span className="text-sm text-black/40">No subscriptions yet</span>}

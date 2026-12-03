@@ -144,7 +144,7 @@ const BillingRevenuePage: React.FC = () => {
   };
 
   const exportReport = () => {
-    const header = 'Customer,Owner,Plan,Price,Renews On,Started On,Users,Status';
+    const header = 'Customer,Owner,Plan,Price,Renews or Trial Ends,Started On,Users,Status';
     const lines = filtered.map((r) =>
       [r.organization, r.owner, r.planName, r.priceLabel, r.renewsOn ?? '', r.startedOn, r.users, r.status]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
@@ -285,7 +285,7 @@ const BillingRevenuePage: React.FC = () => {
               </th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Plan</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Price</th>
-              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Renews On</th>
+              <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Renews / Trial Ends</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Users</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Status</th>
               <th className="rounded-tr-xl px-6" />

@@ -152,8 +152,8 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
   });
 
   // ---- organization-level actions (whole tenant) ----
-  const askOrgSuspend = () => setConfirm({ variant: 'suspend', title: 'Suspend organization?', message: 'This locks out every member of this organization, everywhere, until you reactivate it.', confirmLabel: 'Suspend organization', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'SUSPENDED' })) });
-  const askOrgActivate = () => setConfirm({ variant: 'activate', title: 'Activate organization?', message: 'This restores access for the organization and all of its members.', confirmLabel: 'Activate organization', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'ACTIVE' })) });
+  const askOrgSuspend = () => setConfirm({ variant: 'suspend', title: 'Suspend customer?', message: 'This locks out every user of this customer, everywhere, until you reactivate it.', confirmLabel: 'Suspend customer', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'SUSPENDED' })) });
+  const askOrgActivate = () => setConfirm({ variant: 'activate', title: 'Activate customer?', message: 'This restores access for the customer and all of its users.', confirmLabel: 'Activate customer', onConfirm: () => run(() => api.patch(`/api/organizations/${org.id}`, { status: 'ACTIVE' })) });
   const askUserDelete = (m: Member) => setConfirm({ variant: 'delete', title: 'Delete user?', message: `This permanently removes ${m.name || m.email} from the platform.`, confirmLabel: 'Delete', onConfirm: () => run(() => api.delete(`/api/admin/users/${m.id}`)) });
 
   // ---- device actions ----
@@ -192,7 +192,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
             </button>
           )}
           <button onClick={exportCsv} className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-gradient-to-r from-[#FF8A00] to-[#FFB347] px-4 text-sm font-medium text-white hover:opacity-95">
-            <Download size={16} /> Export members
+            <Download size={16} /> Export users
           </button>
         </div>
       </div>
@@ -287,7 +287,7 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
                       <button onClick={() => setMenu(isOpen ? null : { kind: 'user', id: m.id })} className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-[rgba(26,29,33,0.6)] hover:bg-[#F3F4F6] ${isOpen ? 'bg-[#F3F4F6]' : ''}`}><MoreVertical size={18} /></button>
                       {isOpen && (
                         <div className="absolute right-6 top-[60px] z-20 w-48 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 text-left shadow-xl">
-                          <MenuItem icon={Eye} label="View Details" onClick={() => { setMenu(null); setDetailUser(m); }} />
+                          <MenuItem icon={Eye} label="View details" onClick={() => { setMenu(null); setDetailUser(m); }} />
                           <MenuItem icon={Mail} label="Send email" onClick={() => userSendEmail(m)} />
                           <MenuItem icon={CheckCircle2} label={orgStatus !== 'Active' ? 'Activate user (customer suspended)' : 'Activate user'} onClick={() => userActivate(m)} disabled={busy || badge.label === 'Active'} />
                           <MenuItem icon={LogOut} label="Force logout user" onClick={() => userForceLogout(m)} disabled={busy} />
