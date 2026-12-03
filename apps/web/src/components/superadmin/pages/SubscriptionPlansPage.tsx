@@ -361,7 +361,7 @@ const SubscriptionPlansPage: React.FC<{ initialQuery?: string }> = ({ initialQue
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-black">Subscription Plans</h1>
-          <p className="mt-1 text-sm text-black/70">Plans, pricing and limits available to organizations across the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Plans, pricing and limits available to customers across the platform.</p>
         </div>
         <button
           onClick={() => { setNotice(null); setCreating(true); }}

@@ -277,7 +277,7 @@ const UserDetailPage: React.FC<{ user: DetailUser; onBack: () => void; onChanged
           <button onClick={sendEmail} disabled={!!busy} className={btn}><Mail size={16} /> Send email</button>
           <button onClick={forceLogout} disabled={!!busy} className={btn}>{busy === 'logout' ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />} Force logout</button>
           {status === 'Suspended'
-            ? <button onClick={askActivate} disabled={!!busy || !!detail?.orgSuspended} title={detail?.orgSuspended ? 'Blocked by the organization — activate the organization instead' : undefined} className={btn}><CheckCircle2 size={16} /> Activate</button>
+            ? <button onClick={askActivate} disabled={!!busy || !!detail?.orgSuspended} title={detail?.orgSuspended ? 'Blocked by the customer — activate the customer instead' : undefined} className={btn}><CheckCircle2 size={16} /> Activate</button>
             : <button onClick={askSuspend} disabled={!!busy} className={btn}><Ban size={16} /> Suspend</button>}
           <button onClick={askDelete} disabled={!!busy} className={`${btn} border-[#FECDCA] text-[#D92D20] hover:bg-[#FEF3F2]`}><Trash2 size={16} /> Delete</button>
         </div>
@@ -286,7 +286,7 @@ const UserDetailPage: React.FC<{ user: DetailUser; onBack: () => void; onChanged
       {actionError && <div className="rounded-[4px] border border-[#FECDCA] bg-[#FEF3F2] px-4 py-3 text-sm text-[#D92D20]">{actionError}</div>}
       {detail?.orgSuspended && (
         <div className="rounded-[4px] border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3 text-sm text-[#B54708]">
-          This user is blocked because their organization is suspended. Activate the organization to restore their access.
+          This user is blocked because their customer is suspended. Activate the customer to restore their access.
         </div>
       )}
       {notice && <div className="rounded-[4px] border border-[#A6F4C5] bg-[#ECFDF3] px-4 py-3 text-sm text-[#039855]">{notice}</div>}
@@ -296,7 +296,7 @@ const UserDetailPage: React.FC<{ user: DetailUser; onBack: () => void; onChanged
         <div className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
           {[
             ['Email', user.email],
-            ['Organization', detail?.organization ?? user.org],
+            ['Customer', detail?.organization ?? user.org],
             ['Department', detail?.department || '—'],
             ['Role', detail?.role ? detail.role.charAt(0).toUpperCase() + detail.role.slice(1).toLowerCase() : user.role],
             ['Plan', detail?.planName || (detail?.plan ? detail.plan.charAt(0).toUpperCase() + detail.plan.slice(1).toLowerCase() : '—')],

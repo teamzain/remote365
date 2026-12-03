@@ -144,7 +144,7 @@ const BillingRevenuePage: React.FC = () => {
   };
 
   const exportReport = () => {
-    const header = 'Organization,Owner,Plan,Price,Renews On,Started On,Users,Status';
+    const header = 'Customer,Owner,Plan,Price,Renews On,Started On,Users,Status';
     const lines = filtered.map((r) =>
       [r.organization, r.owner, r.planName, r.priceLabel, r.renewsOn ?? '', r.startedOn, r.users, r.status]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
@@ -163,7 +163,7 @@ const BillingRevenuePage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-medium text-black">Billing & Revenue</h1>
-          <p className="mt-1 text-sm text-black">Subscriptions, recurring revenue, and renewal status across organizations.</p>
+          <p className="mt-1 text-sm text-black">Subscriptions, recurring revenue, and renewal status across customers.</p>
         </div>
         <button
           onClick={exportReport}
@@ -211,7 +211,7 @@ const BillingRevenuePage: React.FC = () => {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search organizations, owners..."
+            placeholder="Search customers, owners..."
             className="h-full w-full rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white pl-10 pr-4 text-sm text-[#111315] outline-none placeholder:text-[rgba(17,19,21,0.3)] focus:border-[#FF8A00]"
           />
         </div>
@@ -281,7 +281,7 @@ const BillingRevenuePage: React.FC = () => {
           <thead>
             <tr className="h-11 bg-[#F3F4F6]">
               <th className="rounded-tl-xl px-6 text-left align-middle">
-                <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Organization</span>
+                <span className="text-[12px] font-medium leading-[17px] text-[#111315]">Customer</span>
               </th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Plan</th>
               <th className="px-6 text-center text-[12px] font-medium leading-[17px] text-[#111315]">Price</th>

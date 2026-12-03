@@ -20,7 +20,7 @@ const SEED: Section[] = [
     title: 'Email Notifications',
     rows: [
       { id: 'user-registration', label: 'User Registration', enabled: true },
-      { id: 'organization-created', label: 'Organization Created', enabled: true },
+      { id: 'customer-created', label: 'Customer Created', enabled: true },
       { id: 'ticket-assigned', label: 'Ticket Assigned', enabled: false },
       { id: 'trial-expiry', label: 'Trial Expiry', enabled: true },
       { id: 'subscription-renewal', label: 'Subscription Renewal', enabled: true },

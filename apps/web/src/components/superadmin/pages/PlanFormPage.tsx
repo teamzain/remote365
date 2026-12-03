@@ -143,8 +143,8 @@ const PlanFormPage: React.FC<{
         </button>
         <p className="text-sm text-black/70">
           {mode === 'edit'
-            ? 'Update this plan’s pricing, trial, and the limits organizations get.'
-            : 'Define a new subscription plan — pricing, trial, and the limits organizations get.'}
+            ? 'Update this plan’s pricing, trial, and the limits customers get.'
+            : 'Define a new subscription plan — pricing, trial, and the limits customers get.'}
         </p>
       </div>
 

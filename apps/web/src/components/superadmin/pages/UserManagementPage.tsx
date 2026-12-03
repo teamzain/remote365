@@ -189,7 +189,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
   };
 
   const exportCsv = (list: User[]) => {
-    const header = ['Name', 'Email', 'Organization', 'Role', 'Status', 'Created'];
+    const header = ['Name', 'Email', 'Customer', 'Role', 'Status', 'Created'];
     const body = list.map((u) => [u.name, u.email, u.org, u.role, u.status, u.created]);
     const csv = [header, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -282,7 +282,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
     const ids = requested.filter((id) => !users.find((x) => x.id === id)?.orgSuspended);
     if (requested.length && !ids.length) {
       closeMenus();
-      setActionError('These users are blocked by a suspended organization — activate the organization instead.');
+      setActionError('These users are blocked by a suspended customer — activate the customer instead.');
       return;
     }
     if (!ids.length) return;
@@ -320,7 +320,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-black">User Management</h1>
-          <p className="mt-1 text-sm text-black/70">Search and manage every user across all organizations on the platform.</p>
+          <p className="mt-1 text-sm text-black/70">Search and manage every user across all customers on the platform.</p>
         </div>
         <button
           onClick={() => exportCsv(filtered)}
@@ -430,7 +430,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
                   <SortHeader label="Name" sortKey="name" sort={sort} onSort={toggleSort} />
                 </div>
               </th>
-              <SortTh label="Organization" sortKey="org" sort={sort} onSort={toggleSort} />
+              <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
               <SortTh label="Role" sortKey="role" sort={sort} onSort={toggleSort} />
               <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
               <SortTh label="Created" sortKey="created" sort={sort} onSort={toggleSort} />
@@ -502,7 +502,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
             <div className="fixed z-50 w-52 overflow-hidden rounded-xl border border-[rgba(26,29,33,0.15)] bg-white py-1 shadow-xl" style={{ top: topPos, left: Math.max(8, rowMenu.x - 208) }}>
               <BulkItem icon={Eye} label="View details" onClick={() => { if (u) viewDetails(u); }} disabled={!!busy} />
               <BulkItem icon={Mail} label="Send email" onClick={() => sendEmail([id])} disabled={!!busy} />
-              <BulkItem icon={CheckCircle2} label={u?.orgSuspended ? 'Activate user (organization suspended)' : 'Activate user'} onClick={() => askActivate([id])} disabled={!!busy || u?.status === 'Active' || !!u?.orgSuspended} loading={busy === 'activate'} />
+              <BulkItem icon={CheckCircle2} label={u?.orgSuspended ? 'Activate user (customer suspended)' : 'Activate user'} onClick={() => askActivate([id])} disabled={!!busy || u?.status === 'Active' || !!u?.orgSuspended} loading={busy === 'activate'} />
               <BulkItem icon={LogOut} label="Force logout user" onClick={() => forceLogout([id])} disabled={!!busy} loading={busy === 'logout'} />
               <BulkItem icon={Ban} label="Suspend user" onClick={() => askSuspend([id])} disabled={!!busy || u?.status === 'Suspended'} loading={busy === 'suspend'} />
               <BulkItem icon={Trash2} label="Delete user" danger onClick={() => askDelete([id])} disabled={!!busy} loading={busy === 'delete'} />
