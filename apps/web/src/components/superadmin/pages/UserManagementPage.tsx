@@ -6,6 +6,7 @@ import {
 import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
 import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 import ConfirmModal from '../ConfirmModal';
 import UserDetailPage from './UserDetailPage';
 import api from '../../../lib/api';
@@ -48,7 +49,6 @@ type User = {
 
 type BulkAction = 'email' | 'delete' | 'suspend' | 'activate' | 'logout';
 
-const PAGE_SIZE = 8;
 
 const ROLE_OPTIONS = ['Admin', 'Owner', 'Viewer'] as const;
 // 'Locked' and 'Never login' removed — the backend exposes no lock flag and no
@@ -89,6 +89,8 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('users');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
 
   // filters
@@ -157,7 +159,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
   }, [users, query, fRole, fStatus, fLogin]);
 
   const { sorted, sort, toggle: toggleSort } = useSort(filtered, {
-    name: (u: User) => u.name, org: (u: User) => u.org, role: (u: User) => u.role, status: (u: User) => u.status, created: (u: User) => u.createdAtMs,
+    name: (u: User) => u.name, org: (u: User) => u.org, role: (u: User) => u.role, status: (u: User) => u.status, lastLogin: (u: User) => u.lastActiveMs, created: (u: User) => u.createdAtMs,
   });
   useEffect(() => { setPage(1); }, [sort]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -415,12 +417,13 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
       <div className="overflow-x-auto rounded-xl border border-[rgba(26,29,33,0.3)]">
         <table className="w-full min-w-[840px] table-fixed border-collapse text-left">
           <colgroup>
-            <col style={{ width: '31%' }} />
-            <col style={{ width: '21%' }} />
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '11%' }} />
             <col style={{ width: '13%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '7%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '6%' }} />
           </colgroup>
           <thead>
             <tr className="h-11 bg-[#F3F4F6]">
@@ -433,19 +436,20 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
               <SortTh label="Customer" sortKey="org" sort={sort} onSort={toggleSort} />
               <SortTh label="Role" sortKey="role" sort={sort} onSort={toggleSort} />
               <SortTh label="Status" sortKey="status" sort={sort} onSort={toggleSort} />
+              <SortTh label="Last login" sortKey="lastLogin" sort={sort} onSort={toggleSort} />
               <SortTh label="Created" sortKey="created" sort={sort} onSort={toggleSort} />
               <th className="px-6" />
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading users…</span></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center"><span className="inline-flex items-center gap-2 text-sm text-[rgba(17,19,21,0.6)]"><Loader2 size={16} className="animate-spin" /> Loading users…</span></td></tr>
             )}
             {!loading && error && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center"><p className="text-sm text-[#D92D20]">{error}</p><button onClick={load} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-3 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6]"><RefreshCw size={14} /> Retry</button></td></tr>
             )}
             {!loading && !error && filtered.length === 0 && (
-              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={6} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{users.length === 0 ? 'No users yet.' : 'No users match your filters.'}</td></tr>
+              <tr className="border-t border-[rgba(26,29,33,0.3)]"><td colSpan={7} className="px-6 py-12 text-center text-sm text-[rgba(17,19,21,0.5)]">{users.length === 0 ? 'No users yet.' : 'No users match your filters.'}</td></tr>
             )}
             {!loading && !error && pageRows.map((u) => (
               <tr key={u.id} onClick={() => setDetailUser(u)} className="h-[72px] cursor-pointer border-t border-[rgba(26,29,33,0.3)] hover:bg-[#FAFAFA]">
@@ -464,6 +468,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
                 <td className="px-6 align-middle">
                   <span className={`inline-flex items-center rounded-[16px] px-2 py-1 text-[10px] font-normal ${statusStyles[u.status]}`}>{u.orgSuspended ? 'Suspended (org)' : u.status}</span>
                 </td>
+                <td className="px-6 align-middle text-sm text-[#111315]">{Number.isFinite(u.lastActiveMs) ? new Date(u.lastActiveMs).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : 'Never'}</td>
                 <td className="px-6 align-middle text-sm text-[#111315]">{u.created}</td>
                 <td className="px-6 align-middle" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -486,7 +491,7 @@ const UserManagementPage: React.FC<{ initialQuery?: string }> = ({ initialQuery 
             <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
             <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="inline-flex h-9 items-center rounded-[4px] border border-[rgba(26,29,33,0.3)] bg-white px-4 text-sm font-medium text-[#111315] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

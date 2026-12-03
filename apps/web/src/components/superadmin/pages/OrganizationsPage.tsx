@@ -6,6 +6,7 @@ import {
 import { FilterIcon } from '../icons';
 import { runBulk } from '../bulk';
 import { useSort, SortHeader, SortTh } from '../sortTable';
+import { usePageSize, PageSizeSelect } from '../pageSize';
 import DatePicker from '../DatePicker';
 import ConfirmModal from '../ConfirmModal';
 import ActivityLogsPage from './ActivityLogsPage';
@@ -39,6 +40,8 @@ type ApiOrg = {
   owner?: { name?: string | null; email?: string | null } | null;
   limits?: { users?: number | null; devices?: number | null };
   _count?: { users?: number; devices?: number };
+  trialEnded?: boolean;
+  trialDaysLeft?: number | null;
 };
 
 type Org = {
@@ -55,11 +58,13 @@ type Org = {
   status: 'Active' | 'Suspended' | 'Deleted';
   created: string;
   createdAtMs: number;
+  // Trial ended = locked out until they pay or are given a plan.
+  trialEnded: boolean;
+  trialDaysLeft: number | null;
 };
 
 type BulkAction = 'email' | 'delete' | 'suspend' | 'activate';
 
-const PAGE_SIZE = 8;
 
 const PLAN_OPTIONS = ['Trial', 'Solo', 'Pro', 'Business', 'Enterprise'] as const;
 const STATUS_OPTIONS: Org['status'][] = ['Active', 'Suspended', 'Deleted'];
@@ -107,6 +112,8 @@ const mapOrg = (o: ApiOrg): Org => {
     status,
     created: formatDate(o.createdAt),
     createdAtMs: new Date(o.createdAt).getTime(),
+    trialEnded: !!o.trialEnded,
+    trialDaysLeft: o.trialDaysLeft ?? null,
   };
 };
 
@@ -129,6 +136,8 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
 
   // pagination
   const [page, setPage] = useState(1);
+  const [PAGE_SIZE, setPageSize] = usePageSize('customers');
+  useEffect(() => { setPage(1); }, [PAGE_SIZE]);
 
   // open menus + bulk action state
   const [menu, setMenu] = useState<'filters' | 'bulk' | null>(null);
@@ -609,9 +618,12 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
                   </div>
                 </td>
                 <td className="px-6 align-middle">
-                  <span className={`inline-flex items-center rounded-[16px] px-2 py-1 text-[10px] font-normal ${planBadge(org.plan)}`}>
-                    {org.plan}
+                  <span className={`inline-flex items-center rounded-[16px] px-2 py-1 text-[10px] font-normal ${org.trialEnded ? 'bg-[#FEF3F2] text-[#D92D20]' : planBadge(org.plan)}`}>
+                    {org.trialEnded ? 'Trial ended' : org.plan}
                   </span>
+                  {!org.trialEnded && org.trialDaysLeft !== null && (
+                    <span className="ml-1.5 text-[11px] text-[rgba(17,19,21,0.6)]">{org.trialDaysLeft} day{org.trialDaysLeft === 1 ? '' : 's'} left</span>
+                  )}
                 </td>
                 <td className="px-6 align-middle text-sm text-[#111315]">{quota(org.members, org.membersLimit)}</td>
                 <td className="px-6 align-middle text-sm text-[#111315]">{quota(org.devices, org.devicesLimit)}</td>
@@ -654,7 +666,7 @@ const OrganizationsPage: React.FC<{ initialQuery?: string }> = ({ initialQuery =
               Next
             </button>
           </div>
-          <span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span>
+          <div className="flex items-center gap-4"><PageSizeSelect value={PAGE_SIZE} onChange={setPageSize} /><span className="text-sm text-[rgba(17,19,21,0.6)]">Page {page} of {totalPages}</span></div>
         </div>
       )}
 

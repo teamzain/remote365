@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { billedThroughStripe, pickCustomerSubscriptionUser } from '../utils/customer-subscription';
 import {
   hasPermission, prisma, verifyToken,
   getMergedPlanCatalog, findMergedPlan, BUILTIN_PLAN_IDS,
@@ -108,25 +109,27 @@ const autoFeatures = (maxUsers: number | null, maxDevices: number | null, maxSes
 // belonging to deleted users/organizations and cancelled subscriptions are
 // excluded, and a custom plan key wins over the enum.
 async function subscriberCounts(): Promise<{ counts: Map<string, number>; paying: Map<string, number> }> {
-  const subs = await (prisma as any).subscription.findMany({
-    where: { status: { not: 'CANCELLED' } },
+  // One subscription per customer, by the same rule as Home and Billing
+  // (utils/customer-subscription), so all three pages give the same numbers.
+  const orgs = await (prisma as any).organization.findMany({
+    where: { status: { not: 'DELETED' } },
     select: {
-      plan: true,
-      customPlanKey: true,
-      status: true,
-      user: { select: { status: true, organization: { select: { status: true } } } },
+      users: {
+        where: { subscription: { isNot: null } },
+        select: { role: true, status: true, createdAt: true, subscription: { select: { plan: true, customPlanKey: true, status: true, stripeSubscriptionId: true } } },
+      },
     },
   });
   const counts = new Map<string, number>();
-  // Paying = ACTIVE rows on a non-trial plan. Trials and past-due rows sit on
-  // a plan but bring no revenue, so the plans page must not multiply them.
+  // Paying = billed through Stripe on a non-trial plan. Trials, past-due rows
+  // and admin grants sit on a plan but bring no revenue.
   const paying = new Map<string, number>();
-  for (const s of subs) {
-    if (!s.user || s.user.status === 'DELETED') continue;
-    if (s.user.organization && s.user.organization.status === 'DELETED') continue;
+  for (const o of orgs) {
+    const s = pickCustomerSubscriptionUser(o.users)?.subscription;
+    if (!s || s.status === 'CANCELLED') continue;
     const key = String(s.customPlanKey || s.plan).toUpperCase();
     counts.set(key, (counts.get(key) || 0) + 1);
-    if (s.status === 'ACTIVE' && key !== 'TRIAL') paying.set(key, (paying.get(key) || 0) + 1);
+    if (s.status === 'ACTIVE' && key !== 'TRIAL' && billedThroughStripe(s)) paying.set(key, (paying.get(key) || 0) + 1);
   }
   return { counts, paying };
 }

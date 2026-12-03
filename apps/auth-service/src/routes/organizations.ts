@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasPermission, prisma, verifyToken, recordActivity, redisPublisher, type Permission, resolveRoleFeatureMatrix, ROLE_FEATURE_KEYS, CONFIGURABLE_ROLES, userHasPermission, getMergedPlanCatalog, closeStaleSessionsByCode, effectivePlanId, findMergedPlan } from '@remotelink/shared';
 import { revokeAllSessions } from '../utils/authSessions';
+import { pickCustomerSubscriptionUser, trialState } from '../utils/customer-subscription';
 import { cancelBillingForUser } from '../utils/billingAdmin';
 
 export default async function organizationRoutes(fastify: FastifyInstance) {
@@ -125,10 +126,11 @@ export default async function organizationRoutes(fastify: FastifyInstance) {
           },
           // Pull the owning subscription user (if any) so the list can surface
           // the plan and the owner's name/email.
+          // Every member holding a subscription; the customer's own one is
+          // picked below by the shared rule (earliest owner first).
           users: {
             where: { subscription: { isNot: null } },
-            take: 1,
-            select: { name: true, email: true, subscription: { select: { plan: true, customPlanKey: true, status: true } } }
+            select: { name: true, email: true, role: true, status: true, createdAt: true, subscription: { select: { plan: true, customPlanKey: true, status: true, currentPeriodEnd: true, stripeSubscriptionId: true } } }
           }
         },
         orderBy: { createdAt: 'desc' }
@@ -161,7 +163,7 @@ export default async function organizationRoutes(fastify: FastifyInstance) {
 
     // Flatten the derived plan/status/owner/limits onto each org and drop the helper `users` array.
     const result = orgs.map((org: any) => {
-      const ownerUser = org.users?.[0];
+      const ownerUser = pickCustomerSubscriptionUser<any>(org.users);
       const sub = ownerUser?.subscription;
       // One resolver everywhere (custom plan key wins over the enum, Play
       // expiry honoured) so list, detail and KPIs never disagree on a plan.
@@ -174,6 +176,7 @@ export default async function organizationRoutes(fastify: FastifyInstance) {
         plan,
         planName: limit?.name ?? null,
         subscriptionStatus: sub?.status ?? null,
+        ...trialState(sub),
         owner: ownerUser ? { name: ownerUser.name ?? null, email: ownerUser.email ?? null } : null,
         limits: { users: limit?.maxUsers ?? null, devices: limit?.maxDevices ?? null }
       };

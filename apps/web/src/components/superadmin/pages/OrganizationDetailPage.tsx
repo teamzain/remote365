@@ -123,7 +123,8 @@ const OrganizationDetailPage: React.FC<{ org: OrgLite; onBack: () => void }> = (
   const activeSessions = devices.reduce((n, d) => n + (d.sessions || 0), 0);
   const plan = detail?.planName || titleCase(detail?.plan || org.plan || 'Trial');
   // Owner = the member that carries the subscription (mirrors the orgs list).
-  const ownerId = members.find((m) => m.subscription)?.id;
+  // Same rule as the server's counts: the owner's subscription wins.
+  const ownerId = (members.find((m) => m.subscription && m.role?.toUpperCase() === 'OWNER') || members.find((m) => m.subscription))?.id;
   const orgStatus = titleCase(detail?.status || org.status); // Active | Suspended | Deleted
 
   const stats = [
