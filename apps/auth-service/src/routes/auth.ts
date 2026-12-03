@@ -15,6 +15,7 @@ import * as QRCode from 'qrcode';
 import { twoFactorGate, TWO_FACTOR_SETUP_MESSAGE, TWO_FACTOR_SETUP_MOBILE_MESSAGE } from '../utils/twoFactorGate';
 import { verifyAppleIdentityToken, isTrueClaim, AppleIdentityClaims } from '../utils/appleIdentity';
 import { findOrCreateOauthUser } from '../utils/oauthAccount';
+import { isBlockedSignupEmail, DISPOSABLE_EMAIL_MESSAGE } from '../utils/disposableEmail';
 
 const totp = new TOTP({
   crypto: new NobleCryptoPlugin(),
@@ -163,6 +164,9 @@ export default async function authRoutes(fastify: FastifyInstance) {
     if (!email) {
       return reply.code(400).send({ error: 'Email is required' });
     }
+    // New sign-ups only: throw-away mailboxes are refused (existing accounts
+    // keep signing in as before).
+    if (await isBlockedSignupEmail(email)) return reply.code(400).send({ error: DISPOSABLE_EMAIL_MESSAGE, code: 'DISPOSABLE_EMAIL' });
     if (String(accountType || '').toLowerCase() === 'business') {
       if (isFreeMailDomain(email)) return reply.code(400).send({ error: 'Business accounts need a company email address. Personal providers such as Gmail, Outlook or Yahoo are not accepted.' });
       const { error } = readBusinessDetails(request.body);
@@ -229,6 +233,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
     if (!email || !password || !verificationCode) {
       return reply.code(400).send({ error: 'Email, password, and verification code are required' });
     }
+    if (await isBlockedSignupEmail(email)) return reply.code(400).send({ error: DISPOSABLE_EMAIL_MESSAGE, code: 'DISPOSABLE_EMAIL' });
     const isBusiness = String(accountType || '').toLowerCase() === 'business';
     let business: BusinessDetails | undefined;
     if (isBusiness) {
@@ -1232,11 +1237,22 @@ export default async function authRoutes(fastify: FastifyInstance) {
     const settings = await prisma.platformSettings.findFirst();
     const role = String(decoded.role || 'VIEWER').toUpperCase();
     const isAdminRole = ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(role);
+    // The customer's own policy (set by the super admin per customer) wins
+    // field by field; a null field means "use the platform default".
+    const me: any = await (prisma as any).user.findUnique({
+      where: { id: decoded.userId },
+      select: { organization: { select: { recordingAutoRecord: true, recordingQuality: true, recordingWatermark: true, recordingOnlyAdminsDownload: true, recordingRetentionDays: true, recordingStorage: true, recordingStorageQuotaGb: true } } },
+    }).catch(() => null);
+    const org = me?.organization || {};
+    const onlyAdmins = org.recordingOnlyAdminsDownload ?? settings?.recordingOnlyAdminsDownload ?? true;
     return reply.send({
-      autoRecord: settings?.recordingAutoRecord ?? 'never',
-      quality: settings?.recordingQuality ?? '1080p',
-      watermark: settings?.recordingWatermark ?? true,
-      canDownload: (settings?.recordingOnlyAdminsDownload ?? true) ? isAdminRole : true,
+      autoRecord: org.recordingAutoRecord ?? settings?.recordingAutoRecord ?? 'never',
+      quality: org.recordingQuality ?? settings?.recordingQuality ?? '1080p',
+      watermark: org.recordingWatermark ?? settings?.recordingWatermark ?? true,
+      canDownload: onlyAdmins ? isAdminRole : true,
+      retentionDays: org.recordingRetentionDays ?? settings?.recordingRetentionDays ?? 30,
+      storage: org.recordingStorage ?? settings?.recordingStorage ?? 'local',
+      storageQuotaGb: org.recordingStorageQuotaGb ?? null,
     });
   });
 }

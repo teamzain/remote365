@@ -97,6 +97,16 @@ model Organization {
   state            String? // US state / Canadian province
   country          String?
   postalCode       String?
+
+  // Per-customer recording policy (Customers & Licenses > customer > Recording).
+  // null = follow the platform policy in Settings > Recording Policies.
+  recordingAutoRecord         String?  // always | ask | never
+  recordingQuality            String?  // 720p | 1080p | 1440p
+  recordingRetentionDays      Int?     // 0 = keep forever
+  recordingStorage            String?  // local (viewer device); cloud reserved for the server library
+  recordingStorageQuotaGb     Int?     // cap for the server library; null = plan default
+  recordingWatermark          Boolean?
+  recordingOnlyAdminsDownload Boolean?
 }
 
 model ActivityLog {
@@ -146,6 +156,9 @@ model PlatformSettings {
   recordingOnlyOwnersDelete   Boolean @default(true)
   recordingTechsViewOwn       Boolean @default(true)
   recordingWatermark          Boolean @default(true)
+  // Sign-up rules for NEW accounts (existing accounts are never touched).
+  signupBlockDisposable       Boolean  @default(true) // throwaway-address list (disposable-email-domains)
+  signupBlockedDomains        String[] @default([])   // extra domains the super admin blocks by hand
   updatedAt             DateTime @updatedAt
 }
 
@@ -467,6 +480,21 @@ model SupportTicket {
   user        User     @relation(fields: [userId], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  messages    SupportTicketMessage[]
+}
+
+// Replies on a support ticket (super admin <-> the customer who opened it).
+model SupportTicketMessage {
+  id         String        @id @default(uuid())
+  ticketId   String
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String?
+  authorName String
+  fromAdmin  Boolean       @default(false)
+  body       String
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
 }
 
 model GuideRequest {

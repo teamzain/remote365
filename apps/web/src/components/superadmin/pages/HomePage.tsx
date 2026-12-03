@@ -10,7 +10,7 @@ import api from '../../../lib/api';
  */
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
-type NavTarget = 'organizations' | 'users' | 'devices' | 'sessions';
+type NavTarget = 'organizations' | 'users' | 'devices' | 'sessions' | 'tickets';
 
 type Overview = {
   stats: {
@@ -365,7 +365,7 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
     { label: 'Total users', value: stats.totalUsers, delta: deltas.totalUsers, icon: Users, nav: 'users' },
     { label: 'Total devices', value: stats.totalDevices, delta: deltas.totalDevices, icon: Monitor, nav: 'devices' },
     { label: 'Active remote sessions', value: stats.activeSessions, icon: Network, nav: 'sessions' },
-    { label: 'Open support tickets', value: stats.openTickets, icon: Ticket, nav: null },
+    { label: 'Open support tickets', value: stats.openTickets, icon: Ticket, nav: 'tickets' },
   ];
 
   return (
@@ -386,7 +386,6 @@ const HomePage: React.FC<{ onNavigate?: (key: NavTarget) => void }> = ({ onNavig
               type="button"
               onClick={() => { if (s.nav) onNavigate?.(s.nav); }}
               disabled={!s.nav}
-              title={s.nav ? undefined : 'Support tickets page coming soon'}
               className={`group flex items-start justify-between rounded-xl border border-[rgba(26,29,33,0.2)] bg-white p-6 text-left transition-all focus:outline-none ${s.nav ? 'hover:-translate-y-0.5 hover:border-[#FF8A00] hover:shadow-md focus-visible:border-[#FF8A00]' : 'cursor-default'}`}
             >
               <div className="min-w-0">

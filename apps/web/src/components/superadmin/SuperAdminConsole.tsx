@@ -3,7 +3,7 @@ import {
   Menu, ChevronLeft, ChevronRight, ChevronDown, Settings, LogOut,
 } from 'lucide-react';
 import logoAsset from '../../assets/logo.png';
-import { HomeIcon, OrganizationIcon, UserIcon, DeviceIcon, RemoteIcon, SubscriptionIcon, BillingIcon } from './icons';
+import { HomeIcon, OrganizationIcon, UserIcon, DeviceIcon, RemoteIcon, SubscriptionIcon, BillingIcon, SupportTicketIcon } from './icons';
 import { StatusFooter } from '../shell/StatusFooter';
 import HomePage from './pages/HomePage';
 import OrganizationsPage from './pages/OrganizationsPage';
@@ -13,11 +13,12 @@ import RemoteSessionPage from './pages/RemoteSessionPage';
 import SubscriptionPlansPage from './pages/SubscriptionPlansPage';
 import BillingRevenuePage from './pages/BillingRevenuePage';
 import SettingsPage from './pages/SettingsPage';
+import SupportTicketsPage from './pages/SupportTicketsPage';
 import SuperAdminSearch from './SuperAdminSearch';
 
 const logo = logoAsset.src;
 
-export type NavKey = 'home' | 'organizations' | 'users' | 'devices' | 'sessions' | 'subscriptions' | 'billing' | 'settings';
+export type NavKey = 'home' | 'organizations' | 'users' | 'devices' | 'sessions' | 'subscriptions' | 'billing' | 'tickets' | 'settings';
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
@@ -29,6 +30,7 @@ const NAV: { key: NavKey; label: string; icon: IconType }[] = [
   { key: 'sessions', label: 'Remote Sessions', icon: RemoteIcon },
   { key: 'subscriptions', label: 'Subscription Plans', icon: SubscriptionIcon },
   { key: 'billing', label: 'Billing & Revenue', icon: BillingIcon },
+  { key: 'tickets', label: 'Support Tickets', icon: SupportTicketIcon },
 ];
 
 const TITLES: Record<NavKey, string> = {
@@ -39,6 +41,7 @@ const TITLES: Record<NavKey, string> = {
   sessions: 'Remote Sessions',
   subscriptions: 'Subscription Plans',
   billing: 'Billing & Revenue',
+  tickets: 'Support Tickets',
   settings: 'Settings',
 };
 
@@ -126,6 +129,8 @@ const SuperAdminConsole: React.FC<Props> = ({ user, onLogout }) => {
         return <SubscriptionPlansPage key={seedKey('subscriptions')} initialQuery={seedQuery('subscriptions')} />;
       case 'billing':
         return <BillingRevenuePage />;
+      case 'tickets':
+        return <SupportTicketsPage />;
       case 'settings':
         return <SettingsPage />;
       default:

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Palette, Mail, Bell, CircleDot,
+  Palette, Mail, Bell, CircleDot, UserPlus,
 } from 'lucide-react';
 import BrandingSettings from '../settings/BrandingSettings';
 import EmailSettings from '../settings/EmailSettings';
 import NotificationSettings from '../settings/NotificationSettings';
 import SessionSettings from '../settings/SessionSettings';
+import SignupSettings from '../settings/SignupSettings';
 
 /**
  * Super Admin → Settings shell.
@@ -18,7 +19,7 @@ import SessionSettings from '../settings/SessionSettings';
 
 // Security + Payment Settings tabs removed — they only rendered a "coming
 // soon" placeholder with no backing UI. Re-add them here when built.
-type TabKey = 'branding' | 'email' | 'notifications' | 'sessions';
+type TabKey = 'branding' | 'email' | 'notifications' | 'sessions' | 'signup';
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
@@ -27,13 +28,15 @@ const TABS: { key: TabKey; label: string; icon: IconType }[] = [
   { key: 'email', label: 'Email Settings', icon: Mail },
   { key: 'notifications', label: 'Notifications', icon: Bell },
   { key: 'sessions', label: 'Recording Policies', icon: CircleDot },
+  { key: 'signup', label: 'Sign-up Rules', icon: UserPlus },
 ];
 
 const TAB_COPY: Record<TabKey, { title: string; support: string }> = {
   branding: { title: 'Branding', support: 'Customize the platform logo and identity shown across the product.' },
   email: { title: 'Email Settings', support: 'Manage the templates used for platform emails.' },
   notifications: { title: 'Notifications', support: 'Choose which platform events trigger notifications.' },
-  sessions: { title: 'Recording Policies', support: 'Recording policies for remote sessions across the platform.' },
+  sessions: { title: 'Recording Policies', support: 'Platform default for every customer. A customer can have its own policy under Customers & Licenses.' },
+  signup: { title: 'Sign-up Rules', support: 'Rules for new accounts created with an email address.' },
 };
 
 const CONTENT: Partial<Record<TabKey, React.ComponentType>> = {
@@ -41,6 +44,7 @@ const CONTENT: Partial<Record<TabKey, React.ComponentType>> = {
   email: EmailSettings,
   notifications: NotificationSettings,
   sessions: SessionSettings,
+  signup: SignupSettings,
 };
 
 const SettingsPage: React.FC = () => {
