@@ -50,6 +50,7 @@ import {
   setViewerCameraNotifier,
   isViewerCameraWindowOpen,
 } from './viewerCameraWindow';
+import { resolveCaptureTarget, mapPointToVirtualDesktop, fallbackPhysicalRect, type CaptureOutput, type CaptureTarget, type DisplayLike, type Rect } from './displayGeometry';
 import * as crypto from 'crypto';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -5758,9 +5759,12 @@ function drainNALBuffer() {
 function startStreaming() {
   // Delayed retries must not restart a deliberately parked stream.
   if (hostViewerPeers.size > 0 && !hasActiveMediaViewer(hostViewerPeers.values())) return;
-  const displays = screen.getAllDisplays();
-  const selectedDisplay = displays.find((d: any) => d.id === selectedDisplayId) || screen.getPrimaryDisplay();
-  const selectedDisplayIndex = Math.max(0, displays.findIndex((d: any) => d.id === selectedDisplay.id));
+  // Fresh geometry for every stream start: screens may have been plugged,
+  // unplugged or rescaled since the last one.
+  invalidateDesktopGeometry();
+  const selectedDisplay = getSelectedDisplay();
+  const captureTarget = getCaptureTarget(selectedDisplay);
+  const selectedDisplayIndex = captureTarget.outputIndex;
   const { width, height } = selectedDisplay.bounds;
   const useNativeCapture = process.platform === 'win32' && !!capture?.captureFrame;
 
@@ -5853,8 +5857,9 @@ function startStreaming() {
 
   const probeStartedAt = Date.now();
   initPollInterval = setInterval(() => {
-    let physWidth = Math.round(width * selectedDisplay.scaleFactor);
-    let physHeight = Math.round(height * selectedDisplay.scaleFactor);
+    // The captured output's own size: exactly the frame DXGI hands back.
+    let physWidth = captureTarget.physical.width;
+    let physHeight = captureTarget.physical.height;
     let firstFrameBuffer: Buffer | null = null;
 
     // Locked machine (or pre-logon, where nothing else exists yet): DXGI cannot
@@ -5984,8 +5989,8 @@ function startStreaming() {
       '-f', 'gdigrab',
       '-framerate', effectiveFps,
       '-thread_queue_size', '2',
-      '-offset_x', `${Math.round(selectedDisplay.bounds.x * selectedDisplay.scaleFactor)}`,
-      '-offset_y', `${Math.round(selectedDisplay.bounds.y * selectedDisplay.scaleFactor)}`,
+      '-offset_x', `${captureTarget.physical.x}`,
+      '-offset_y', `${captureTarget.physical.y}`,
       '-video_size', `${physWidth}x${physHeight}`,
       '-i', 'desktop',
       '-vf', videoFilter,
@@ -8704,44 +8709,68 @@ if (!gotSingleInstanceLock) {
 // a 60Hz hot path. Invalidated by the display change events wired up below.
 let cachedDesktopGeometry: {
   displays: Electron.Display[];
-  virtualLeft: number;
-  virtualTop: number;
-  virtualWidth: number;
-  virtualHeight: number;
+  physical: Map<number, Rect>;
+  captureTargets: Map<number, CaptureTarget>;
 } | null = null;
 
 function invalidateDesktopGeometry() {
   cachedDesktopGeometry = null;
 }
 
+// Physical-pixel rect of a display. Electron's DIP bounds are not a scaled
+// copy of the physical layout when screens use different scaling, and both
+// SendInput and DXGI work in physical pixels.
+function displayPhysicalRect(display: DisplayLike): Rect {
+  if (process.platform === 'win32' && typeof (screen as any).dipToScreenRect === 'function') {
+    try { return (screen as any).dipToScreenRect(null, display.bounds); } catch { /* fall through */ }
+  }
+  return fallbackPhysicalRect(display);
+}
+
+function listCaptureOutputs(): CaptureOutput[] | null {
+  try {
+    return typeof capture?.listOutputs === 'function' ? capture.listOutputs() : null;
+  } catch (err: any) {
+    log.warn('[Host] listOutputs failed:', err?.message || err);
+    return null;
+  }
+}
+
 function getDesktopGeometry() {
   if (!cachedDesktopGeometry) {
     const displays = screen.getAllDisplays();
-    const virtualLeft = Math.min(...displays.map((display) => display.bounds.x));
-    const virtualTop = Math.min(...displays.map((display) => display.bounds.y));
-    const virtualRight = Math.max(...displays.map((display) => display.bounds.x + display.bounds.width));
-    const virtualBottom = Math.max(...displays.map((display) => display.bounds.y + display.bounds.height));
-    cachedDesktopGeometry = {
-      displays,
-      virtualLeft,
-      virtualTop,
-      virtualWidth: Math.max(1, virtualRight - virtualLeft),
-      virtualHeight: Math.max(1, virtualBottom - virtualTop),
-    };
+    const physical = new Map<number, Rect>();
+    for (const d of displays) physical.set(d.id, displayPhysicalRect(d));
+    cachedDesktopGeometry = { displays, physical, captureTargets: new Map() };
   }
   return cachedDesktopGeometry;
 }
 
+function getSelectedDisplay(): Electron.Display {
+  const geo = getDesktopGeometry();
+  return geo.displays.find((d) => d.id === selectedDisplayId) || screen.getPrimaryDisplay();
+}
+
+// The capture output (and its physical rect) for a display. Capture and mouse
+// mapping both go through this, so the screen the viewer sees is always the
+// screen the mouse lands on.
+function getCaptureTarget(display: Electron.Display): CaptureTarget {
+  const geo = getDesktopGeometry();
+  let target = geo.captureTargets.get(display.id);
+  if (!target) {
+    const outputs = listCaptureOutputs();
+    target = resolveCaptureTarget(display, geo.displays, outputs, (d) => geo.physical.get(d.id) || displayPhysicalRect(d));
+    geo.captureTargets.set(display.id, target);
+    const p = target.physical;
+    log.info(`[Host] Screen map: display ${display.id} dip=${display.bounds.x},${display.bounds.y} ${display.bounds.width}x${display.bounds.height}@${display.scaleFactor} -> output ${target.outputIndex} (${target.how}${target.output?.adapterName ? `, ${target.output.adapterName}` : ''}) phys=${p.x},${p.y} ${p.width}x${p.height}; outputs=${outputs ? outputs.map((o) => `${o.index}:${o.left},${o.top},${o.right - o.left}x${o.bottom - o.top}`).join(' ') : 'n/a (old capture addon)'}`);
+  }
+  return target;
+}
+
 function mapRemotePointToVirtualDesktop(x: number, y: number) {
   const geo = getDesktopGeometry();
-  const selectedDisplay = geo.displays.find((d) => d.id === selectedDisplayId) || screen.getPrimaryDisplay();
-  const absoluteX = selectedDisplay.bounds.x + Math.max(0, Math.min(1, x)) * selectedDisplay.bounds.width;
-  const absoluteY = selectedDisplay.bounds.y + Math.max(0, Math.min(1, y)) * selectedDisplay.bounds.height;
-
-  return {
-    x: (absoluteX - geo.virtualLeft) / geo.virtualWidth,
-    y: (absoluteY - geo.virtualTop) / geo.virtualHeight
-  };
+  const target = getCaptureTarget(getSelectedDisplay());
+  return mapPointToVirtualDesktop(x, y, target.physical, Array.from(geo.physical.values()));
 }
 
 // --- Electron Initialization ---

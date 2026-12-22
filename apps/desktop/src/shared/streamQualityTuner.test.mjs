@@ -126,7 +126,7 @@ test('a path sitting right at the long-haul line stays capped at sharp', () => {
 });
 
 // ---- Lossy links ----------------------------------------------------------
-const { createLossyLinkGuard } = await import('./streamQualityTuner.ts');
+const { createLossyLinkGuard, holdAtFloor } = await import('./streamQualityTuner.ts');
 
 test('lossy link: resend requests count as loss even when packetsLost is flat', () => {
   const guard = createLossyLinkGuard('sharp');
@@ -167,4 +167,54 @@ test('lossy link: the floor gives way one level when the decoder keeps asking fo
   advice = guard.sample({ now: 1500, rttMs: 160, netLossPct: 0, rawLossPct: 9, pliDelta: 1, current: 'sharp' });
   assert.equal(advice.forceTier, 'balanced');
   assert.equal(guard.floor, 'balanced');
+});
+
+test('the floor stops a descent and never raises the stream', () => {
+  assert.equal(holdAtFloor('sharp', 'smooth', 'sharp'), 'sharp');
+  assert.equal(holdAtFloor('ultra', 'smooth', 'balanced'), 'balanced');
+  assert.equal(holdAtFloor('minimal', 'minimal', 'sharp'), 'minimal');
+  assert.equal(holdAtFloor('smooth', 'lite', 'sharp'), 'smooth');
+  assert.equal(holdAtFloor('lite', 'smooth', 'sharp'), 'smooth');
+  assert.equal(holdAtFloor('sharp', 'balanced', null), 'balanced');
+});
+
+// Guard + tuner wired the way both viewers do it.
+function viewer(start) {
+  const guard = createLossyLinkGuard('sharp');
+  const { tuner } = make(start);
+  const sent = [];
+  let now = 0;
+  return {
+    sent, tuner,
+    step(link) {
+      now += SAMPLE_MS;
+      const current = tuner.current;
+      const advice = guard.sample({ now, pliDelta: 0, current, ...link });
+      const decision = tuner.sample({ now, rttMs: link.rttMs, lossPct: advice.tunerLossPct });
+      let next = holdAtFloor(current, decision.next, advice.floor);
+      if (advice.forceTier) next = advice.forceTier;
+      if (next !== tuner.current) tuner.force(next, now);
+      if (next !== current) sent.push(next);
+    },
+  };
+}
+
+test('heavy loss with calm half seconds goes down and stays down', () => {
+  const v = viewer('balanced');
+  // Dec 21 2026: about a quarter lost, round trip 450-700ms, and every few
+  // samples one that looks clean.
+  for (let i = 0; i < 2400; i++) {
+    v.step(i % 4 === 3
+      ? { rttMs: 460, netLossPct: 0, rawLossPct: 20 }
+      : { rttMs: 480 + (i % 5) * 50, netLossPct: 25, rawLossPct: 30 });
+  }
+  assert.equal(v.tuner.current, 'minimal');
+  assert.deepEqual(v.sent, ['smooth', 'lite', 'saver', 'minimal'].slice(-v.sent.length));
+});
+
+test('a steady, mildly lossy link still climbs to the floor and holds there', () => {
+  const v = viewer('smooth');
+  for (let i = 0; i < 400; i++) v.step({ rttMs: 160, netLossPct: 0, rawLossPct: 9 });
+  assert.equal(v.tuner.current, 'sharp');
+  assert.deepEqual(v.sent, ['balanced', 'sharp']);
 });

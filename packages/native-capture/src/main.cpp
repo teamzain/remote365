@@ -9,6 +9,47 @@
 
 using namespace Napi;
 
+// Walk every adapter's desktop outputs in DXGI order and call fn(globalIndex,
+// adapter, output, desc) for each; fn returns true to stop. Outputs that are
+// not part of the desktop are skipped so indices stay dense.
+template <typename Fn> static void ForEachDesktopOutput(Fn fn) {
+  IDXGIFactory1 *factory = nullptr;
+  if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void **)&factory)))
+    return;
+  UINT globalIndex = 0;
+  bool stop = false;
+  IDXGIAdapter1 *adapter = nullptr;
+  for (UINT a = 0; !stop && factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND; ++a) {
+    IDXGIOutput *output = nullptr;
+    for (UINT o = 0; !stop && adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o) {
+      DXGI_OUTPUT_DESC desc = {};
+      if (SUCCEEDED(output->GetDesc(&desc)) && desc.AttachedToDesktop) {
+        stop = fn(globalIndex, a, adapter, output, desc);
+        ++globalIndex;
+      }
+      output->Release();
+    }
+    adapter->Release();
+  }
+  factory->Release();
+}
+
+// Find desktop output number `globalIndex`. On success the caller owns one
+// reference to each of *outAdapter and *outOutput.
+static bool FindOutput(UINT globalIndex, IDXGIAdapter1 **outAdapter, IDXGIOutput **outOutput) {
+  bool found = false;
+  ForEachDesktopOutput([&](UINT index, UINT, IDXGIAdapter1 *adapter, IDXGIOutput *output, const DXGI_OUTPUT_DESC &) {
+    if (index != globalIndex) return false;
+    adapter->AddRef();
+    output->AddRef();
+    *outAdapter = adapter;
+    *outOutput = output;
+    found = true;
+    return true;
+  });
+  return found;
+}
+
 class DXGICapture {
 public:
   DXGICapture()
@@ -38,28 +79,27 @@ public:
     if (duplication)
       Cleanup();
 
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+    // outputIndex counts the desktop outputs of EVERY adapter, in DXGI order
+    // (see FindOutput / listOutputs). It used to index only the outputs of
+    // the default adapter, so on a laptop whose own panel hangs off the iGPU
+    // and whose external screens hang off the dGPU, some screens could not be
+    // captured at all, and the index never matched Electron's display order:
+    // the viewer saw one screen while the mouse moved on another (field
+    // report, 2026-12-05, laptop + 2 screens). The device must be created on
+    // the adapter that owns the output, or DuplicateOutput fails.
+    IDXGIAdapter1 *dxgiAdapter = nullptr;
+    IDXGIOutput *dxgiOutput = nullptr;
+    if (!FindOutput(outputIndex, &dxgiAdapter, &dxgiOutput))
+      return false;
+
+    HRESULT hr = D3D11CreateDevice(dxgiAdapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr,
                                    0, nullptr, 0, D3D11_SDK_VERSION, &device,
                                    nullptr, &context);
-    if (FAILED(hr))
-      return false;
-
-    IDXGIDevice *dxgiDevice = nullptr;
-    hr = device->QueryInterface(__uuidof(IDXGIDevice), (void **)&dxgiDevice);
-    if (FAILED(hr))
-      return false;
-
-    IDXGIAdapter *dxgiAdapter = nullptr;
-    hr = dxgiDevice->GetParent(__uuidof(IDXGIAdapter), (void **)&dxgiAdapter);
-    dxgiDevice->Release();
-    if (FAILED(hr))
-      return false;
-
-    IDXGIOutput *dxgiOutput = nullptr;
-    hr = dxgiAdapter->EnumOutputs(outputIndex, &dxgiOutput);
     dxgiAdapter->Release();
-    if (FAILED(hr))
+    if (FAILED(hr)) {
+      dxgiOutput->Release();
       return false;
+    }
 
     // Prefer DuplicateOutput1 (Win10 1703+) with an explicit BGRA8 format list.
     // On HDR displays the desktop surface is R16G16B16A16_FLOAT (8 bytes/px);
@@ -321,7 +361,43 @@ Napi::Value SetHighResTimers(const Napi::CallbackInfo& info) {
   return Napi::Boolean::New(env, g_highResTimersActive);
 }
 
+// listOutputs() -> [{ index, adapter, adapterName, deviceName, left, top,
+// right, bottom, rotation }]. Coordinates are DXGI DesktopCoordinates, i.e.
+// physical pixels on the Windows virtual desktop. The host matches these
+// against each Electron display's physical rect to pick the index it passes
+// to captureFrame, so the captured screen is the one the mouse is mapped to.
+Napi::Value ListOutputs(const Napi::CallbackInfo &info) {
+  Napi::Env env = info.Env();
+  Napi::Array result = Napi::Array::New(env);
+  // DesktopCoordinates are DPI-virtualised for a DPI-unaware caller (a 3440 px
+  // wide screen at 150 % reads as 2293). Electron's processes are per-monitor
+  // aware already; this makes the answer physical for any caller (Win10 1607+).
+  typedef DPI_AWARENESS_CONTEXT(WINAPI * SetCtxFn)(DPI_AWARENESS_CONTEXT);
+  SetCtxFn setCtx = (SetCtxFn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetThreadDpiAwarenessContext");
+  DPI_AWARENESS_CONTEXT previous = setCtx ? setCtx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) : nullptr;
+  ForEachDesktopOutput([&](UINT index, UINT adapterIndex, IDXGIAdapter1 *adapter, IDXGIOutput *, const DXGI_OUTPUT_DESC &desc) {
+    DXGI_ADAPTER_DESC1 adesc = {};
+    adapter->GetDesc1(&adesc);
+    Napi::Object o = Napi::Object::New(env);
+    o.Set("index", Napi::Number::New(env, index));
+    o.Set("adapter", Napi::Number::New(env, adapterIndex));
+    o.Set("adapterName", Napi::String::New(env, (const char16_t *)adesc.Description));
+    o.Set("deviceName", Napi::String::New(env, (const char16_t *)desc.DeviceName));
+    o.Set("left", Napi::Number::New(env, desc.DesktopCoordinates.left));
+    o.Set("top", Napi::Number::New(env, desc.DesktopCoordinates.top));
+    o.Set("right", Napi::Number::New(env, desc.DesktopCoordinates.right));
+    o.Set("bottom", Napi::Number::New(env, desc.DesktopCoordinates.bottom));
+    o.Set("rotation", Napi::Number::New(env, (int)desc.Rotation));
+    result.Set(index, o);
+    return false;
+  });
+  if (setCtx && previous) setCtx(previous);
+  return result;
+}
+
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
+  exports.Set(Napi::String::New(env, "listOutputs"),
+              Napi::Function::New(env, ListOutputs));
   exports.Set(Napi::String::New(env, "captureFrame"),
               Napi::Function::New(env, CaptureFrame));
   exports.Set(Napi::String::New(env, "release"),

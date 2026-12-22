@@ -57,7 +57,7 @@ import api from '../../lib/api';
 import { WebFileTransfer, describeFileLimit, type WebTransfer } from '../../lib/webFileTransfer';
 import { publishActiveSession } from '../../lib/activeSessions';
 import { CLIPBOARD_IMAGE_MAX_BYTES, createClipboardImageAssembler, splitClipboardImage } from '../../lib/clipboardImage';
-import { createLossyLinkGuard, createQualityMemory, createQualityTuner, hostSupportsLowTiers, initialTier, QUALITY_RANK, type QualityTier } from '../../lib/streamQualityTuner';
+import { createLossyLinkGuard, createQualityMemory, createQualityTuner, holdAtFloor, hostSupportsLowTiers, initialTier, QUALITY_RANK, type QualityTier } from '../../lib/streamQualityTuner';
 import waitIllustrationAsset from '../../assets/wait.png';
 import {
   clearDeviceNeedsPasswordUpdate,
@@ -1273,11 +1273,12 @@ const SessionViewer: React.FC = () => {
         } else {
           // An interval with no video packets at all proves nothing about the
           // link (the picture is stalled), so it never counts as clean.
+          const before = tuner.current;
           const decision = tuner.sample({ now: Date.now(), rttMs, lossPct: link.tunerLossPct, stalled: sawVideoRtp && dReceived === 0 });
           let nextTier: QualityTier = decision.changed ? decision.next : tuner.current;
           // The tuner can drop two levels at once on heavy loss; the floor is
           // enforced on its answer too.
-          if (link.floor && QUALITY_RANK[nextTier] < QUALITY_RANK[link.floor]) nextTier = link.floor;
+          nextTier = holdAtFloor(before, nextTier, link.floor);
           if (link.forceTier) nextTier = link.forceTier;
           if (nextTier !== tuner.current) tuner.force(nextTier, Date.now());
           if (nextTier !== lastAdaptiveModeRef.current && (decision.changed || link.forceTier)) {

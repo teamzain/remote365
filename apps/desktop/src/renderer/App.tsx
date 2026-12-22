@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { encodeCompactInput } from '../shared/inputProtocol';
 import { createClipboardImageAssembler, splitClipboardImage } from '../shared/clipboardImage';
-import { createLossyLinkGuard, createQualityMemory, createQualityTuner, hostSupportsLowTiers, initialTier, QUALITY_RANK, type QualityMemory, type QualityTier, type QualityTuner } from '../shared/streamQualityTuner';
+import { createLossyLinkGuard, createQualityMemory, createQualityTuner, holdAtFloor, hostSupportsLowTiers, initialTier, QUALITY_RANK, type QualityMemory, type QualityTier, type QualityTuner } from '../shared/streamQualityTuner';
 import logo from '../logo.png';
 import { StatusFooter } from './components/shell/StatusFooter';
 import VideoPlayer from './components/VideoPlayer';
@@ -1478,7 +1478,7 @@ export default function App() {
                     delayExcessMs = decision.delayExcessMs;
                     baselineRttMs = decision.baselineRttMs;
                     let nextTier: QualityTier = decision.changed ? decision.next : tuner.current;
-                    if (link.floor && QUALITY_RANK[nextTier] < QUALITY_RANK[link.floor]) nextTier = link.floor;
+                    nextTier = holdAtFloor(current, nextTier, link.floor);
                     if (link.forceTier) nextTier = link.forceTier;
                     if (nextTier !== tuner.current) tuner.force(nextTier, Date.now());
                     if (nextTier !== lastAdaptiveModeRef.current && (decision.changed || link.forceTier)) {
