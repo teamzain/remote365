@@ -252,6 +252,17 @@ export function createQualityTuner(options: {
 // that keeps text readable. The floor starts high and gives way one level at a
 // time only if the decoder is actually failing there (it sends a PLI when it
 // cannot go on without a new keyframe).
+//
+// The floor only ever STOPS a descent (see holdAtFloor); it never lifts the
+// stream. Field log, Dec 21 2026 (24% loss, 650ms round trip): one calm half
+// second was enough to call the link "merely lossy", and the floor then threw
+// the stream from 'minimal' to 'sharp', every few seconds, each time with an
+// encoder restart and a large keyframe the link could not deliver. A stream
+// below the floor climbs back through the tuner, one tier at a time after a
+// clean spell. For the same reason the guard judges the link on a running
+// average as well as on the sample, and stands down on heavy loss: with one
+// packet in eight missing a big frame needs several resend rounds to complete,
+// so there smaller frames really do help.
 // ---------------------------------------------------------------------------
 
 export interface LossyLinkSample {
@@ -272,7 +283,7 @@ export interface LossyLinkAdvice {
   lossPct: number;
   /** Loss to feed the tuner (held low while the floor is doing its job). */
   tunerLossPct: number;
-  /** Lowest tier the tuner may choose right now, or null on a normal link. */
+  /** Tier a descent stops at right now (apply with holdAtFloor), or null. */
   floor: QualityTier | null;
   /** Playout buffer to ask for, or null to keep the normal low-latency one. */
   jitterTargetMs: number | null;
@@ -284,6 +295,19 @@ export interface LossyLinkAdvice {
 export interface LossyLinkGuard {
   readonly floor: QualityTier;
   sample(input: LossyLinkSample): LossyLinkAdvice;
+}
+
+/** Averaging time for the guard's view of the link. */
+const LOSSY_AVERAGE_MS = 5000;
+/** Average resend share above which a smaller picture beats a sharper one. */
+const LOSSY_HEAVY_PCT = 12;
+
+/** The tier to use when the tuner moves from `current` to `next` under a lossy
+ *  floor: a descent stops at the floor, and nothing is ever raised to it. */
+export function holdAtFloor(current: QualityTier, next: QualityTier, floor: QualityTier | null): QualityTier {
+  if (!floor || QUALITY_RANK[next] >= QUALITY_RANK[current]) return next;
+  const stop = Math.min(QUALITY_RANK[current], QUALITY_RANK[floor]);
+  return QUALITY_ORDER[Math.max(QUALITY_RANK[next], stop)];
 }
 
 const LOSSY_STEP_DOWN: Partial<Record<QualityTier, QualityTier>> = {
@@ -298,6 +322,10 @@ export function createLossyLinkGuard(startFloor: QualityTier = 'sharp'): LossyLi
   let lowestRttMs = 0;
   let lossyUntil = 0;
   let pliHits = 0;
+  let lastAt = 0;
+  let avgRawPct = 0;
+  let avgNetPct = 0;
+  let avgExcessMs = 0;
   return {
     get floor() { return floor; },
     sample({ now, rttMs, netLossPct, rawLossPct, pliDelta, current }) {
@@ -306,7 +334,14 @@ export function createLossyLinkGuard(startFloor: QualityTier = 'sharp'): LossyLi
       // minute so the buffer does not grow and shrink with every sample.
       if (rawLossPct >= 2) lossyUntil = now + 60_000;
       const lossy = now < lossyUntil && rttMs > 0;
-      const linkNotFull = netLossPct < 1.5 && rttMs - lowestRttMs < 100;
+      const excessMs = rttMs > 0 ? rttMs - lowestRttMs : avgExcessMs;
+      const weight = lastAt ? 1 - Math.exp(-Math.max(0, now - lastAt) / LOSSY_AVERAGE_MS) : 1;
+      lastAt = now;
+      avgRawPct += (rawLossPct - avgRawPct) * weight;
+      avgNetPct += (netLossPct - avgNetPct) * weight;
+      avgExcessMs += (excessMs - avgExcessMs) * weight;
+      const linkNotFull = netLossPct < 1.5 && excessMs < 100
+        && avgNetPct < 1.5 && avgExcessMs < 100 && avgRawPct < LOSSY_HEAVY_PCT;
       const lossPct = Math.round(Math.max(netLossPct, Math.min(rawLossPct, 25)) * 10) / 10;
 
       let forceTier: QualityTier | null = null;
@@ -319,10 +354,13 @@ export function createLossyLinkGuard(startFloor: QualityTier = 'sharp'): LossyLi
       }
 
       const guarding = lossy && linkNotFull;
+      // At the floor: hold (1.4 is just under "moderate"). Below it: 0.4 is
+      // clean enough for the tuner's own slow climb back towards the floor.
+      const heldLossPct = QUALITY_RANK[current] < QUALITY_RANK[floor] ? 0.4 : 1.4;
       const atOrBelowFloor = QUALITY_RANK[current] <= QUALITY_RANK[floor];
       return {
         lossPct,
-        tunerLossPct: guarding && atOrBelowFloor ? Math.min(lossPct, 1.4) : lossPct,
+        tunerLossPct: guarding && atOrBelowFloor ? Math.min(lossPct, heldLossPct) : lossPct,
         floor: guarding ? floor : null,
         jitterTargetMs: lossy ? Math.round(Math.min(600, rttMs * 1.5 + 60)) : null,
         forceTier,
